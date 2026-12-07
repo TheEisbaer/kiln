@@ -41,18 +41,20 @@ log=%s
 answers=%s
 n=$(ls "$log" | wc -l | tr -d ' ')
 printf '%%s\0' "$@" >"$log/$(printf '%%04d' "$n")"
-status= branch= resource= build= logid= pr= id= prev=
+status= branch= resource= build= logid= pr= id= thread= infile= prev=
 for a in "$@"; do
   case "$prev" in
     --status) status=$a ;;
     --source-branch) branch=1 ;;
     --resource) resource=$a ;;
     --id) id=$a ;;
+    --in-file) infile=$a ;;
   esac
   case "$a" in
     buildId=*) build=${a#buildId=} ;;
     logId=*) logid=${a#logId=} ;;
     pullRequestId=*) pr=${a#pullRequestId=} ;;
+    threadId=*) thread=${a#threadId=} ;;
   esac
   prev=$a
 done
@@ -68,6 +70,9 @@ case "$1 $2 $3" in
   "devops invoke "*)
     case "$resource" in
       pullRequestThreads) key=threads-$pr ;;
+      pullRequestThreadComments)
+        key=comment-$pr-$thread
+        if [ -n "$infile" ]; then mkdir -p "$log/../posted"; cp "$infile" "$log/../posted/$(printf '%%04d' "$n")"; fi ;;
       timeline) key=timeline-$build ;;
       logs) key=logs-$build-$logid ;;
     esac ;;
@@ -78,11 +83,19 @@ if [ -f "$answers/$key.fail" ]; then cat "$answers/$key.fail" >&2; exit 1; fi
 cat "$answers/$key"
 `
 
-// The stand-in gitleaks: it saves what it read and flags LEAK-MARKER.
+// The stand-in gitleaks: it saves what it read and flags LEAK-MARKER, with the
+// status of --exit-code, 1 by default. GITLEAKS-FATAL stands in for a fatal
+// error of gitleaks, which exits 1 whatever --exit-code says.
 const gitleaksStandIn = `#!/bin/sh
 [ "$1" = stdin ] || exit 3
+code=1 prev=
+for a in "$@"; do
+  [ "$prev" = --exit-code ] && code=$a
+  prev=$a
+done
 cat >%s
-grep -q LEAK-MARKER %s && exit 1
+grep -q GITLEAKS-FATAL %s && exit 1
+grep -q LEAK-MARKER %s && exit "$code"
 exit 0
 `
 
@@ -109,7 +122,7 @@ func newADO(t *testing.T) *ado {
 		}
 	}
 	e.write(filepath.Join(e.bin, "az"), fmt.Sprintf(azStandIn, quote(e.log), quote(e.answers)), 0o755)
-	e.write(filepath.Join(e.bin, "gitleaks"), fmt.Sprintf(gitleaksStandIn, quote(e.leaks), quote(e.leaks)), 0o755)
+	e.write(filepath.Join(e.bin, "gitleaks"), fmt.Sprintf(gitleaksStandIn, quote(e.leaks), quote(e.leaks), quote(e.leaks)), 0o755)
 	e.pa = e.bin + string(os.PathListSeparator) + os.Getenv("PATH")
 	e.answer("extension", "{}")
 
@@ -346,17 +359,17 @@ func pullRequest(id int, commit, status string) obj {
 		"repository":            obj{"id": adoRepoID, "project": obj{"id": adoProjectID}}}
 }
 
-func comment(author, name, date, text string) obj {
-	return obj{"id": 1, "author": obj{"id": author, "displayName": name}, "content": text,
+func comment(id int, author, name, date, text string) obj {
+	return obj{"id": id, "author": obj{"id": author, "displayName": name}, "content": text,
 		"publishedDate": date, "commentType": "text", "isDeleted": false}
 }
 
-func thread(date string, comments ...obj) obj {
+func thread(id int, date string, comments ...obj) obj {
 	list := []any{}
 	for _, c := range comments {
 		list = append(list, c)
 	}
-	return obj{"id": 1, "publishedDate": date, "isDeleted": false, "comments": list, "properties": obj{}}
+	return obj{"id": id, "publishedDate": date, "isDeleted": false, "comments": list, "properties": obj{}}
 }
 
 func vote(voter, result, date string) obj {
@@ -637,8 +650,8 @@ func TestAzureDevOpsCheckResult(t *testing.T) {
 		})
 		t.Run("feedback", func(t *testing.T) {
 			e := world(t, buildOf("queued", 101, adoCommit, true), buildOf("queued", 102, adoCommit, true))
-			e.answerJSON("threads-17", threads(thread("2026-11-26T10:00:01Z", comment(adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "Hm."))))
-			expect(t, e.check(), 0, "=== Ada Reviewer, 2026-11-26T10:00:01Z\nHm.\nreview\n")
+			e.answerJSON("threads-17", threads(thread(1, "2026-11-26T10:00:01Z", comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "Hm."))))
+			expect(t, e.check(), 0, "=== Ada Reviewer, 2026-11-26T10:00:01Z\nReply-To: 1/1\nHm.\nreview\n")
 		})
 		t.Run("a failing build show", func(t *testing.T) {
 			e := world(t, buildOf("queued", 101, adoCommit, true))
@@ -661,14 +674,14 @@ func TestAzureDevOpsCheckResult(t *testing.T) {
 
 	t.Run("review", func(t *testing.T) {
 		e := checkWorld(t)
-		line := thread("2026-11-26T10:00:01.25Z", comment(adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01.25Z", "Please rename this."))
+		line := thread(148, "2026-11-26T10:00:01.25Z", comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01.25Z", "Please rename this."))
 		line["threadContext"] = obj{"filePath": "/src/a.go", "rightFileStart": obj{"line": 12, "offset": 1}}
-		left := thread("2026-11-26T10:00:00.5Z", comment(adoReviewer, "Ada Reviewer", "2026-11-26T10:00:00.5Z", "Why?"))
+		left := thread(151, "2026-11-26T10:00:00.5Z", comment(3, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:00.5Z", "Why?"))
 		left["threadContext"] = obj{"filePath": "/src/b.go", "leftFileStart": obj{"line": 3, "offset": 1}}
 		e.answerJSON("threads-17", threads(line, left))
 		e.answerJSON("policy-17", []any{build("rejected", adoCommit, true, "Build")})
-		expect(t, e.check(), 0, "=== Ada Reviewer, /src/b.go:3, 2026-11-26T10:00:00.5Z\nWhy?\n"+
-			"=== Ada Reviewer, /src/a.go:12, 2026-11-26T10:00:01.25Z\nPlease rename this.\nreview\n")
+		expect(t, e.check(), 0, "=== Ada Reviewer, /src/b.go:3, 2026-11-26T10:00:00.5Z\nReply-To: 151/3\nWhy?\n"+
+			"=== Ada Reviewer, /src/a.go:12, 2026-11-26T10:00:01.25Z\nReply-To: 148/1\nPlease rename this.\nreview\n")
 
 		for _, v := range []struct{ result, text string }{{"-5", "waiting for author"}, {"-10", "rejected"}} {
 			e.answerJSON("threads-17", threads(vote(adoReviewer, v.result, "2026-11-26T10:00:02.5Z")))
@@ -676,23 +689,53 @@ func TestAzureDevOpsCheckResult(t *testing.T) {
 		}
 	})
 
+	t.Run("reply tokens", func(t *testing.T) {
+		own := strings.ToUpper(strings.ReplaceAll(adoCreator, "-", ""))
+		t.Run("a text comment of a thread with another id", func(t *testing.T) {
+			e := checkWorld(t)
+			e.answerJSON("threads-17", threads(thread(148, "2026-11-26T10:00:01Z", comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "Hm."))))
+			expect(t, e.check(), 0, "=== Ada Reviewer, 2026-11-26T10:00:01Z\nReply-To: 148/1\nHm.\nreview\n")
+		})
+		t.Run("a comment with an id that is not a number", func(t *testing.T) {
+			e := checkWorld(t)
+			c := comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "Hm.")
+			c["id"] = "x1"
+			e.answerJSON("threads-17", threads(thread(148, "2026-11-26T10:00:01Z", c)))
+			expect(t, e.check(), 0, "=== Ada Reviewer, 2026-11-26T10:00:01Z\nHm.\nreview\n")
+		})
+		t.Run("a thread with an id that is not a number", func(t *testing.T) {
+			e := checkWorld(t)
+			th := thread(148, "2026-11-26T10:00:01Z", comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "Hm."))
+			th["id"] = "x148"
+			e.answerJSON("threads-17", threads(th))
+			expect(t, e.check(), 0, "=== Ada Reviewer, 2026-11-26T10:00:01Z\nHm.\nreview\n")
+		})
+		t.Run("the creator's reply after KILN_SINCE answers an older comment", func(t *testing.T) {
+			e := checkWorld(t)
+			reply := comment(2, own, "Kiln Publisher", "2026-11-26T10:00:05Z", "Done.\n\n"+replyTrailer)
+			e.answerJSON("threads-17", threads(thread(148, "2026-11-26T09:00:00Z",
+				comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T09:00:00Z", "Please rename this."), reply)))
+			expect(t, e.check(), 0, "passed\n")
+		})
+	})
+
 	t.Run("not review", func(t *testing.T) {
 		own := strings.ToUpper(strings.ReplaceAll(adoCreator, "-", ""))
-		deletedComment := comment(adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "gone")
+		deletedComment := comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "gone")
 		deletedComment["isDeleted"] = true
-		deletedThread := thread("2026-11-26T10:00:01Z", comment(adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "gone"))
+		deletedThread := thread(1, "2026-11-26T10:00:01Z", comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "gone"))
 		deletedThread["isDeleted"] = true
-		system := comment(adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "Ada Reviewer joined")
+		system := comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "Ada Reviewer joined")
 		system["commentType"] = "system"
 		for _, c := range []struct {
 			name   string
 			thread obj
 		}{
-			{"before KILN_SINCE", thread("2026-11-26T09:59:59.999Z", comment(adoReviewer, "Ada Reviewer", "2026-11-26T09:59:59.999Z", "old"))},
-			{"the creator's own", thread("2026-11-26T10:00:01Z", comment(own, "Kiln Publisher", "2026-11-26T10:00:01Z", "mine"))},
-			{"a deleted comment", thread("2026-11-26T10:00:01Z", deletedComment)},
+			{"before KILN_SINCE", thread(1, "2026-11-26T09:59:59.999Z", comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T09:59:59.999Z", "old"))},
+			{"the creator's own", thread(1, "2026-11-26T10:00:01Z", comment(1, own, "Kiln Publisher", "2026-11-26T10:00:01Z", "mine"))},
+			{"a deleted comment", thread(1, "2026-11-26T10:00:01Z", deletedComment)},
 			{"a deleted thread", deletedThread},
-			{"a system comment", thread("2026-11-26T10:00:01Z", system)},
+			{"a system comment", thread(1, "2026-11-26T10:00:01Z", system)},
 			{"a vote of 10", vote(adoReviewer, "10", "2026-11-26T10:00:01Z")},
 			{"the creator's own -5", vote(adoCreator, "-5", "2026-11-26T10:00:01Z")},
 		} {
@@ -756,7 +799,7 @@ func TestAzureDevOpsCheckResult(t *testing.T) {
 	t.Run("read only", func(t *testing.T) {
 		e := checkWorld(t)
 		before := snapshot(t, e.copy)
-		e.answerJSON("threads-17", threads(thread("2026-11-26T10:00:01Z", comment(adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "Hm."))))
+		e.answerJSON("threads-17", threads(thread(1, "2026-11-26T10:00:01Z", comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "Hm."))))
 		if r := e.check(); r.last() != "review" {
 			t.Errorf("standard output %q, standard error %q", r.stdout, r.stderr)
 		}
@@ -1091,5 +1134,307 @@ func TestAzureDevOpsPublish(t *testing.T) {
 			e.git(e.copy, "", "config", "remote.origin.url", "https://org.visualstudio.com/My%20Project/_git/repo")
 			refused(t, e.publish(e.pa, commit, adoTitle, adoText), "not an Azure DevOps repository")
 		})
+	})
+}
+
+// The reply command's data.
+
+// replyTrailer is the trailer of a reply after the update in adoCommit.
+const replyTrailer = "_Posted by Kiln, the developer's coding agent, after the update in abababababab; the developer did not type it._"
+
+// replyText is the text of a reply file.
+const replyText = "Renamed it.\n\nSee \"x\" and a\\b.\n\n" + replyTrailer + "\n"
+
+// replyWorld is a world with an active pull request 17 for adoCommit and in it
+// a thread 148 with a reviewer's comment 1, a reply file, and an answer for the
+// post.
+func replyWorld(t *testing.T) *ado {
+	e := newADO(t)
+	e.answerJSON("list-active", []any{pullRequest(16, strings.Repeat("cd", 20), "active"), pullRequest(17, adoCommit, "active")})
+	e.answerJSON("threads-17", threads(thread(148, "2026-11-26T10:00:01Z",
+		comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "Please rename this."))))
+	e.answerJSON("comment-17-148", obj{"id": 2, "parentCommentId": 1})
+	e.write(e.replyFile(), replyText, 0o644)
+	return e
+}
+
+func (e *ado) replyFile() string { return filepath.Join(e.dir, "reply.md") }
+
+// reply runs the reply command for the token, with the extra variables last.
+func (e *ado) reply(token string, extra ...string) result {
+	e.t.Helper()
+	env := append([]string{"KILN_COMMIT=" + adoCommit, "KILN_REPLY_TO=" + token, "KILN_REPLY_FILE=" + e.replyFile()}, extra...)
+	return e.run("reply", e.pa, env, e.copy)
+}
+
+// posts are the calls of the stand-in az that write a comment.
+func (e *ado) posts() [][]string {
+	var posts [][]string
+	for _, c := range e.calls() {
+		if has(c, "--http-method POST") {
+			posts = append(posts, c)
+		}
+	}
+	return posts
+}
+
+func TestAzureDevOpsReply(t *testing.T) {
+	// ends checks the exit status, no post, and an empty standard output.
+	ends := func(t *testing.T, e *ado, r result, code int) {
+		t.Helper()
+		if r.code != code || r.stdout != "" || len(e.posts()) != 0 {
+			t.Errorf("exit %d, standard output %q, standard error %q, %d posts; want exit %d, nothing and no post",
+				r.code, r.stdout, r.stderr, len(e.posts()), code)
+		}
+	}
+	creatorID := strings.ToUpper(strings.ReplaceAll(adoCreator, "-", ""))
+	earlier := func(author string, parent int, content string) obj {
+		c := comment(2, author, "Kiln Publisher", "2026-11-26T10:05:00Z", content)
+		c["parentCommentId"] = parent
+		return c
+	}
+	withReply := func(e *ado, c obj) {
+		e.answerJSON("threads-17", threads(thread(148, "2026-11-26T10:00:01Z",
+			comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "Please rename this."), c)))
+	}
+
+	t.Run("posts once", func(t *testing.T) {
+		e := replyWorld(t)
+		r := e.reply("148/1")
+		if r.code != 0 || r.stdout != "" {
+			t.Fatalf("exit %d, standard output %q, standard error %q", r.code, r.stdout, r.stderr)
+		}
+		posts := e.posts()
+		if len(posts) != 1 {
+			t.Fatalf("%d posts, want 1", len(posts))
+		}
+		if !has(posts[0], "devops", "invoke", "--resource pullRequestThreadComments", "--area git", "--api-version 7.1",
+			"--organization https://dev.azure.com/org", "pullRequestId=17", "threadId=148",
+			"repositoryId="+adoRepoID, "project="+adoProjectID) {
+			t.Errorf("the post is %q", posts[0])
+		}
+		files, _ := filepath.Glob(filepath.Join(e.dir, "posted", "*"))
+		if len(files) != 1 {
+			t.Fatalf("%d bodies were posted", len(files))
+		}
+		raw, err := os.ReadFile(files[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body map[string]any
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Fatalf("the body %q: %v", raw, err)
+		}
+		if body["content"] != replyText || body["parentCommentId"] != float64(1) || body["commentType"] != float64(1) || len(body) != 3 {
+			t.Errorf("the body is %q", raw)
+		}
+		read, err := os.ReadFile(e.leaks)
+		if err != nil || string(read) != replyText {
+			t.Errorf("gitleaks read %q (%v), want the file's bytes", read, err)
+		}
+	})
+
+	t.Run("its own earlier reply", func(t *testing.T) {
+		for _, c := range []struct {
+			name   string
+			reply  obj
+			posted bool
+		}{
+			{"by the creator, to the comment", earlier(creatorID, 1, "Done.\n\n"+replyTrailer), false},
+			{"by a reviewer", earlier(adoReviewer, 1, "Done.\n\n"+replyTrailer), true},
+			{"to another comment", earlier(creatorID, 2, "Done.\n\n"+replyTrailer), true},
+			{"after another update", earlier(creatorID, 1, "Done.\n\n"+strings.Replace(replyTrailer, "abababababab", "cdcdcdcdcdcd", 1)), true},
+			{"without the trailer", earlier(creatorID, 1, "Done."), true},
+			{"with the start of the trailer only", earlier(creatorID, 1, "_Posted by Kiln, the developer's coding agent,"), true},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				e := replyWorld(t)
+				withReply(e, c.reply)
+				r := e.reply("148/1")
+				if r.code != 0 || r.stdout != "" || (len(e.posts()) == 1) != c.posted || len(e.posts()) > 1 {
+					t.Errorf("exit %d, standard output %q, standard error %q, %d posts; want posted %v", r.code, r.stdout, r.stderr, len(e.posts()), c.posted)
+				}
+			})
+		}
+	})
+
+	t.Run("a hit of gitleaks", func(t *testing.T) {
+		e := replyWorld(t)
+		e.write(e.replyFile(), "LEAK-MARKER\n"+replyTrailer+"\n", 0o644)
+		r := e.reply("148/1")
+		ends(t, e, r, 3)
+		if strings.Contains(r.stderr, "LEAK-MARKER") || !strings.Contains(r.stderr, "gitleaks flags the reply; nothing was posted.") {
+			t.Errorf("standard error %q", r.stderr)
+		}
+		if read, _ := os.ReadFile(e.leaks); !strings.HasPrefix(string(read), "LEAK-MARKER\n") {
+			t.Errorf("gitleaks read %q", read)
+		}
+	})
+
+	t.Run("a fatal error of gitleaks", func(t *testing.T) {
+		e := replyWorld(t)
+		e.write(e.replyFile(), "GITLEAKS-FATAL\n", 0o644)
+		ends(t, e, e.reply("148/1"), 2)
+	})
+
+	t.Run("no answer to the post", func(t *testing.T) {
+		e := replyWorld(t)
+		if err := os.Remove(filepath.Join(e.answers, "comment-17-148")); err != nil {
+			t.Fatal(err)
+		}
+		r := e.reply("148/1")
+		if r.code != 2 || r.stdout != "" {
+			t.Errorf("exit %d, standard output %q, standard error %q; want exit 2", r.code, r.stdout, r.stderr)
+		}
+		e.refuse("comment-17-148", "ERROR: TF401027: no permission.")
+		if r := e.reply("148/1"); r.code != 2 || r.stdout != "" {
+			t.Errorf("exit %d, standard output %q, standard error %q; want exit 2", r.code, r.stdout, r.stderr)
+		}
+		if err := os.Remove(filepath.Join(e.answers, "comment-17-148.fail")); err != nil {
+			t.Fatal(err)
+		}
+		e.answer("comment-17-148", `{"message": "no id"}`)
+		if r := e.reply("148/1"); r.code != 2 || r.stdout != "" {
+			t.Errorf("exit %d, standard output %q, standard error %q; want exit 2", r.code, r.stdout, r.stderr)
+		}
+	})
+
+	t.Run("a token that is refused for good", func(t *testing.T) {
+		for _, token := range []string{"0/1", "148", "148/01", "a/1", "148/1/2", "148/0", "148/", "/1", "-1/1", "1.5/1"} {
+			t.Run(token, func(t *testing.T) {
+				e := replyWorld(t)
+				ends(t, e, e.reply(token), 3)
+				if calls := e.calls(); len(calls) != 1 || !has(calls[0], "extension", "show") {
+					t.Errorf("az was called: %q", calls)
+				}
+			})
+		}
+	})
+
+	t.Run("a comment that is gone", func(t *testing.T) {
+		deleted := comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "gone")
+		deleted["isDeleted"] = true
+		deletedThread := thread(148, "2026-11-26T10:00:01Z", comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "gone"))
+		deletedThread["isDeleted"] = true
+		system := comment(1, adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "Ada Reviewer joined")
+		system["commentType"] = "system"
+		for _, c := range []struct {
+			name, token string
+			threads     obj
+		}{
+			{"another thread", "999/1", nil},
+			{"another comment", "148/9", nil},
+			{"a deleted comment", "148/1", threads(thread(148, "2026-11-26T10:00:01Z", deleted))},
+			{"a deleted thread", "148/1", threads(deletedThread)},
+			{"a system comment", "148/1", threads(thread(148, "2026-11-26T10:00:01Z", system))},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				e := replyWorld(t)
+				if c.threads != nil {
+					e.answerJSON("threads-17", c.threads)
+				}
+				r := e.reply(c.token)
+				ends(t, e, r, 3)
+				if !strings.Contains(r.stderr, c.token) || !strings.Contains(r.stderr, "17") {
+					t.Errorf("standard error %q names no token or pull request", r.stderr)
+				}
+			})
+		}
+	})
+
+	t.Run("failures", func(t *testing.T) {
+		t.Run("no active pull request", func(t *testing.T) {
+			e := replyWorld(t)
+			e.answerJSON("list-active", []any{pullRequest(16, strings.Repeat("cd", 20), "active")})
+			r := e.reply("148/1")
+			ends(t, e, r, 2)
+			if !strings.Contains(r.stderr, "no active pull request of the commit") {
+				t.Errorf("standard error %q", r.stderr)
+			}
+		})
+		t.Run("a failing key", func(t *testing.T) {
+			for _, key := range []string{"list-active", "threads-17"} {
+				e := replyWorld(t)
+				e.refuse(key, "ERROR: Please run 'az login' to setup account.")
+				ends(t, e, e.reply("148/1"), 2)
+			}
+		})
+		t.Run("a bad KILN_COMMIT", func(t *testing.T) {
+			e := replyWorld(t)
+			ends(t, e, e.reply("148/1", "KILN_COMMIT="+strings.ToUpper(adoCommit)), 2)
+			ends(t, e, e.reply("148/1", "KILN_COMMIT=abab"), 2)
+		})
+		t.Run("an unreadable KILN_REPLY_FILE", func(t *testing.T) {
+			e := replyWorld(t)
+			ends(t, e, e.reply("148/1", "KILN_REPLY_FILE="+filepath.Join(e.dir, "missing.md")), 2)
+		})
+		t.Run("no KILN_REPLY_TO", func(t *testing.T) {
+			e := replyWorld(t)
+			ends(t, e, e.reply(""), 2)
+		})
+		t.Run("no argument", func(t *testing.T) {
+			e := replyWorld(t)
+			ends(t, e, e.run("reply", e.pa, []string{"KILN_COMMIT=" + adoCommit, "KILN_REPLY_TO=148/1", "KILN_REPLY_FILE=" + e.replyFile()}), 2)
+		})
+		t.Run("an origin not on Azure DevOps", func(t *testing.T) {
+			e := replyWorld(t)
+			e.git(e.copy, "", "config", "remote.origin.url", "https://example.invalid/org/repo.git")
+			r := e.reply("148/1")
+			ends(t, e, r, 2)
+			if !strings.Contains(r.stderr, "not an Azure DevOps repository") || strings.Contains(r.stderr, "example.invalid") {
+				t.Errorf("standard error %q", r.stderr)
+			}
+		})
+		t.Run("no gitleaks", func(t *testing.T) {
+			e := replyWorld(t)
+			env := []string{"KILN_COMMIT=" + adoCommit, "KILN_REPLY_TO=148/1", "KILN_REPLY_FILE=" + e.replyFile()}
+			r := e.run("reply", e.without("gitleaks"), env, e.copy)
+			ends(t, e, r, 2)
+			if !strings.Contains(r.stderr, "gitleaks is not on the PATH") {
+				t.Errorf("standard error %q", r.stderr)
+			}
+		})
+		t.Run("no extension", func(t *testing.T) {
+			e := replyWorld(t)
+			e.refuse("extension", "ERROR: The extension azure-devops is not installed.")
+			ends(t, e, e.reply("148/1"), 2)
+		})
+		t.Run("inside Claude Code", func(t *testing.T) {
+			e := replyWorld(t)
+			ends(t, e, e.reply("148/1", "CLAUDECODE=1"), 2)
+		})
+	})
+
+	t.Run("no other call writes", func(t *testing.T) {
+		for _, thread := range []string{"posted", "already there"} {
+			e := replyWorld(t)
+			if thread == "already there" {
+				withReply(e, earlier(creatorID, 1, "Done.\n\n"+replyTrailer))
+			}
+			copyBefore, dataBefore, fileBefore := snapshot(t, e.copy), snapshot(t, e.data), snapshot(t, e.replyFile())
+			r := e.reply("148/1")
+			if r.code != 0 || r.stdout != "" {
+				t.Fatalf("%s: exit %d, standard output %q, standard error %q", thread, r.code, r.stdout, r.stderr)
+			}
+			for _, c := range e.calls() {
+				switch {
+				case has(c, "extension", "show"), has(c, "repos", "pr", "list"):
+				case has(c, "devops", "invoke") && !has(c, "--http-method"):
+				case has(c, "devops", "invoke", "--http-method GET"):
+				case has(c, "devops", "invoke", "--http-method POST", "--resource pullRequestThreadComments") && thread == "posted":
+				default:
+					t.Errorf("%s: az was called with %q", thread, c)
+				}
+			}
+			if after := snapshot(t, e.copy); after != copyBefore {
+				t.Errorf("the copy changed:\n%s\nwas\n%s", after, copyBefore)
+			}
+			if after := snapshot(t, e.data); after != dataBefore {
+				t.Errorf("the data directory changed:\n%s\nwas\n%s", after, dataBefore)
+			}
+			if after := snapshot(t, e.replyFile()); after != fileBefore {
+				t.Errorf("the reply file changed")
+			}
+		}
 	})
 }
