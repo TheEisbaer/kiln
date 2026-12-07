@@ -4,7 +4,7 @@ status: accepted
 
 # Kiln scans everything it is about to publish and refuses on a hit
 
-Kiln's repo is public (ADR 0049), so a secret or a name that must not appear there cannot be taken back once it is pushed. Publishing is the only thing that writes to a Git host (ADR 0017), so that is where the scan sits. Before Kiln publishes, it scans what is about to leave the developer's machine: the change, the commit messages, the branch name, and the pull request's title and text. A hit means nothing is pushed and the card needs the developer (ADR 0016).
+Kiln's repo is public (ADR 0049), so a secret or a name that must not appear there cannot be taken back once it is pushed. Publishing and replying are the only things that write to a Git host (ADR 0017, ADR 0028), so that is where the scan sits. Before Kiln publishes, it scans what is about to leave the developer's machine: the change, the commit messages, the branch name, and the pull request's title and text. A hit means nothing is pushed and the card needs the developer (ADR 0016).
 
 1. **Two kinds of hit.** Secrets, found by a scanner's rules for keys and tokens, and forbidden names, from a list the developer keeps.
 2. **The list of forbidden names lives in the instance** (ADR 0025), never in a repo. In a public repo the list would itself be the leak, and in the instance no run can reach it.

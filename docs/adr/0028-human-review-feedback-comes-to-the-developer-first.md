@@ -6,7 +6,7 @@ status: accepted
 
 When a person reviewing a published pull request comments or asks for changes, the card comes to the developer with the comments, and the developer chooses: send it to implement with those comments, answer it themselves, or send it back to spec. Kiln does not act on human feedback by itself. The reviewers are reviewing the developer's work and talking to the developer; not every comment is a request, and an agent that treats a question as an instruction changes code nobody asked to change.
 
-1. **Kiln never writes in a conversation on the Git host.** It writes a pull request's title and description when publishing, and pushes commits. Replies to people are the developer's.
+1. **Kiln writes in a conversation on the Git host only to reply.** It writes a pull request's title and description when publishing, and pushes commits. Once an update made from a reviewer's feedback is published, it posts one reply under each comment the update changed, with a trailer that says Kiln wrote it. Every other reply to people is the developer's.
 2. **It counts as an intervention.** The common case is one action ("address these"), and the count shows how often human review sends work back.
 
 ## Considered options
