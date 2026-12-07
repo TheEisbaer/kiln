@@ -2037,6 +2037,12 @@ func (c *core) sentBackParts(ctx context.Context, repo settings.Repo, card int64
 	if err != nil {
 		return nil, err
 	}
+	// And which files collided in a merge of Kiln's without conflict
+	// markers, as long as no review has judged the round of that merge.
+	unmarked, err := c.unmarkedSince(ctx, repo, card, commit)
+	if err != nil {
+		return nil, err
+	}
 	// A review that passed is the newest document of a card in implement
 	// when the developer sent the change back from it, or when main moved
 	// under it; it has nothing to fix then, and is told only after the
@@ -2058,13 +2064,63 @@ func (c *core) sentBackParts(ctx context.Context, repo settings.Repo, card int64
 		parts = append(parts, feedbackHeading, feedbackPart(host.Reason, later.Reason))
 	case fromHost:
 		parts = append(parts, failedCheckHeading, failedCheckPart(host.Reason))
-	case last.Kind == store.KindReview && (v == goesBack || (v == passes && len(collide) == 0)):
+	case last.Kind == store.KindReview && (v == goesBack || (v == passes && len(collide) == 0 && len(unmarked) == 0)):
 		parts = append(parts, "## The last review", fenced(last.Text, "markdown"))
 	}
-	if len(collide) > 0 {
-		parts = append(parts, mainMovedHeading, mainMoved(card, collide))
+	if len(collide) > 0 || len(unmarked) > 0 {
+		parts = append(parts, mainMovedHeading, mainMoved(card, collide, unmarked))
 	}
 	return parts, nil
+}
+
+// unmarkedSince are the files that collided without conflict markers in each
+// of Kiln's merges of main into the card's branch on the first parents of
+// commit since the commit the newest review with a verdict judged, each file
+// once, sorted. They are found again from each merge: the files git
+// merge-tree names for its two parents, less those its own tree holds Kiln's
+// markers in. A judged commit the copy does not have excludes nothing, so
+// that more is told rather than less. It reads only.
+func (c *core) unmarkedSince(ctx context.Context, repo settings.Repo, card int64, commit string) ([]string, error) {
+	reviews, err := c.store.Reviews(card)
+	if err != nil {
+		return nil, err
+	}
+	// Excluded by ^, not --not, which git log refuses after --end-of-options.
+	args := []string{"log", "--first-parent", "--merges", "--format=%H%x09%(trailers:key=Kiln-Card,valueonly,separator=%x2C)",
+		"--end-of-options", commit, "^refs/heads/main"}
+	for _, r := range reviews {
+		if v := verdictLine(r.Text); v != passes && v != goesBack {
+			continue
+		}
+		if _, err := gitLine(ctx, repo.Copy, "rev-parse", "--verify", "--end-of-options", r.Commit+"^{commit}"); err == nil {
+			args = append(args, "^"+r.Commit)
+		} else if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		break
+	}
+	out, err := gitLine(ctx, repo.Copy, args...)
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, line := range strings.Split(out, "\n") {
+		merge, trailer, _ := strings.Cut(line, "\t")
+		if merge == "" || trailer != strconv.FormatInt(card, 10) {
+			continue
+		}
+		_, collide, err := mergeTree(ctx, repo.Copy, merge+"^1", merge+"^2")
+		if err != nil {
+			return nil, err
+		}
+		unmarked, err := unmarkedFiles(ctx, repo.Copy, merge, card, collide)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, unmarked...)
+	}
+	slices.Sort(files)
+	return slices.Compact(files), nil
 }
 
 // updateHeading and forHeading begin the parts of a review run after a
@@ -2272,15 +2328,39 @@ const mainMovedHeading = "## What changed in main"
 
 // mainMoved is what a run that starts from Kiln's merge of main into its
 // card's branch is told: which files collide, fenced, since the names are the
-// repo's, and what it has to do with them.
-func mainMoved(card int64, files []string) string {
-	return "Main moved since the card's branch left it, and Kiln merged main into the branch, where the change no longer applied cleanly. These files still collide:\n\n" +
-		fenced(strings.Join(files, "\n"), "text") + "\n" +
-		"You start from the card's branch, into which Kiln merged main as it was then. Every other file is merged already. " +
-		"Each file above holds both versions where they collide, between conflict markers: the branch's after " +
-		"`<<<<<<< refs/heads/" + branchOf(card) + "`, the version they both started from after `|||||||`, and main's " +
-		"after `=======`, up to `>>>>>>> refs/heads/main`. Bring the change onto the present main: in each of these " +
-		"files keep what main changed, make it do what the approved spec asks, and leave no conflict marker behind."
+// repo's, and what it has to do with them. Marked are the files that hold
+// Kiln's conflict markers, unmarked those that collided without them.
+func mainMoved(card int64, marked, unmarked []string) string {
+	var text string
+	if len(marked) > 0 {
+		merged := "Every other file is merged already. "
+		if len(unmarked) > 0 {
+			merged = "Every other file is merged already, but for those in the list below. "
+		}
+		text = "Main moved since the card's branch left it, and Kiln merged main into the branch, where the change no longer applied cleanly. These files still collide:\n\n" +
+			fenced(strings.Join(marked, "\n"), "text") + "\n" +
+			"You start from the card's branch, into which Kiln merged main as it was then. " + merged +
+			"Each file above holds both versions where they collide, between conflict markers: the branch's after " +
+			"`<<<<<<< refs/heads/" + branchOf(card) + "`, the version they both started from after `|||||||`, and main's " +
+			"after `=======`, up to `>>>>>>> refs/heads/main`. Bring the change onto the present main: in each of these " +
+			"files keep what main changed, make it do what the approved spec asks, and leave no conflict marker behind."
+		if len(unmarked) == 0 {
+			return text
+		}
+		text += "\n\n"
+	} else {
+		text = "Main moved since the card's branch left it, and Kiln merged main into the branch, where the change no longer applied cleanly. " +
+			"You start from the card's branch, into which Kiln merged main as it was then. "
+	}
+	return text + "These files collided in that merge without conflict markers, so nothing in them shows it:\n\n" +
+		fenced(strings.Join(unmarked, "\n"), "text") + "\n" +
+		"Such a collision is, for example, a binary file both sides changed, a file one side changed and the other removed, " +
+		"or a file both sides renamed, or one renamed and the other removed. The merge kept one side, so main's change to such a file may be lost: " +
+		"a binary file holds the branch's version, a file one side removed is there with the other side's version, " +
+		"a file both renamed may be there under both names, and a name in the list may be in neither. " +
+		"`HEAD~1` in /work is main as Kiln last merged it into the branch: `git show HEAD~1:<file>` shows main's version, " +
+		"and a file it does not have is one main removed or renamed. Bring the change onto the present main in these files as well: " +
+		"keep what main changed, removed or renamed, make it do what the approved spec asks, and say in the report what you did with each file."
 }
 
 // The part of the developer's notes since the approval, told to an implement

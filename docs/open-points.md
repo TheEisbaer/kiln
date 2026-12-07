@@ -32,6 +32,8 @@ The spec for a card settles the points listed for it and removes them here in th
 
 ## Notes for later cards
 
+- **Collisions without markers are not checked at publishing** (2026-12-07): the implement run and the review after it are told the files, but a run that ignores them is caught by review alone.
+- **Files without markers after a return to spec** (2026-12-07): an old Kiln merge's list is told again to the first implement run after a new approval.
 - **The note of a send-back round** (2026-12-07). The note that came with a round's send-back is not marked among the notes since the approval that a review after the round is told. Marking it needs the corrections ordered against the reviews, a column and so a store version.
 - **A review without an update** (2026-12-07). A review after an implement run that left no report, or after `to-review` from an implement run that failed, is told the whole change, not the update.
 - **The colleague's install** (2026-11-27). The guide's toolchain block (step 6) is an example and is not run by `TestFreshInstall`; TestTick's toolchain cases cover the build. The `mac` and `azure` blocks are tried only by the colleague's real install.

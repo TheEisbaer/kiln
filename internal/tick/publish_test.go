@@ -3,6 +3,7 @@ package tick
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"fmt"
 	"net/http"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/TheEisbaer/kiln/instructions"
+	"github.com/TheEisbaer/kiln/internal/settings"
 	"github.com/TheEisbaer/kiln/internal/store"
 )
 
@@ -475,7 +477,7 @@ func TestPublishConflict(t *testing.T) {
 	if h := toldParts(t, told, instructions.Implement); !slices.Equal(h, []string{"## The card", "## The approved spec", "## What changed in main"}) {
 		t.Errorf("the implement run is told the headings %q", h)
 	}
-	if want := "## What changed in main\n\n" + mainMoved(card, []string{"NOTES.md"}); !strings.HasSuffix(told, want) || !strings.Contains(want, "```text\nNOTES.md\n```") {
+	if want := "## What changed in main\n\n" + mainMoved(card, []string{"NOTES.md"}, nil); !strings.HasSuffix(told, want) || !strings.Contains(want, "```text\nNOTES.md\n```") {
 		t.Errorf("the implement run is told\n%s\nwant it to end with\n%s", told, want)
 	}
 
@@ -561,7 +563,7 @@ func TestPublishConflictThird(t *testing.T) {
 			t.Errorf("the implement run is %+v (%v), want it from the merge %s on claude-opus-5-5", r, err, merge)
 		}
 	})
-	if told := string(readFile(t, filepath.Join(p.cfg.Data, "instructions", run+".md"))); !strings.HasSuffix(told, mainMoved(card, []string{"NOTES.md"})) {
+	if told := string(readFile(t, filepath.Join(p.cfg.Data, "instructions", run+".md"))); !strings.HasSuffix(told, mainMoved(card, []string{"NOTES.md"}, nil)) {
 		t.Errorf("the implement run is told\n%s", told)
 	}
 }
@@ -936,7 +938,7 @@ func TestPublishMarkers(t *testing.T) {
 	if h := toldParts(t, told, instructions.Implement); !slices.Equal(h, []string{"## The card", "## The approved spec", "## What changed in main"}) {
 		t.Errorf("the run after a partial save is told the headings %q", h)
 	}
-	if !strings.HasSuffix(told, mainMoved(card, []string{"card.txt"})) {
+	if !strings.HasSuffix(told, mainMoved(card, []string{"card.txt"}, nil)) {
 		t.Errorf("the run after a partial save is told\n%s", told)
 	}
 
@@ -1849,6 +1851,246 @@ func TestNoToReviewWithoutChange(t *testing.T) {
 		p.look(t, func(s *store.Store) {
 			if c, _ := s.Card(card); c.State != implementNeedsYou {
 				t.Errorf("%s: the card is in %v", name, c.State)
+			}
+		})
+	}
+}
+
+// moveOriginRemoving is moveOrigin that also removes files from main.
+func (p *publishing) moveOriginRemoving(t *testing.T, files map[string]string, removed ...string) string {
+	t.Helper()
+	work := filepath.Join(t.TempDir(), "work")
+	gitIn(t, filepath.Dir(work), "clone", "--quiet", p.origin, work)
+	write(t, work, files)
+	if len(removed) > 0 {
+		gitIn(t, work, append([]string{"rm", "--quiet", "--"}, removed...)...)
+	}
+	gitIn(t, work, "add", "--all")
+	gitIn(t, work, "commit", "--quiet", "--message", "other work")
+	gitIn(t, work, "push", "--quiet", "origin", "HEAD:refs/heads/main")
+	return gitIn(t, work, "rev-parse", "HEAD")
+}
+
+// baseFiles puts files on main, origin's and the copy's both, before a card
+// is written, as the files the card and main both start from.
+func (p *publishing) baseFiles(t *testing.T, files map[string]string) {
+	t.Helper()
+	p.moveOrigin(t, files)
+	gitIn(t, p.cfg.Repo, "fetch", "--quiet", p.origin, "+refs/heads/main:refs/heads/main")
+}
+
+// The files of the tests of collisions without conflict markers: a binary
+// file both sides change, and a file the card changes and main removes.
+var (
+	unmarkedBase = map[string]string{"bin.dat": "base\x00\x01\x02\n", "gone.txt": "the base's\n"}
+	unmarkedCard = map[string]string{"bin.dat": "card\x00\x01\x02\n", "gone.txt": "the card's\n"}
+	unmarkedMain = map[string]string{"bin.dat": "main\x00\x01\x02\n"}
+)
+
+// TestPublishConflictUnmarked has main move under a card so that its change
+// collides only in files without conflict markers: a binary file both
+// changed, and a file the card changed and main removed. The implement run
+// that follows is told those files, and not the review that passed; the
+// review after the round is told them under what the update was for; and once
+// a review that went back judged a commit that holds the merge, the next
+// implement run is told the review and not the files.
+func TestPublishConflictUnmarked(t *testing.T) {
+	p := newPublishing(t)
+	p.baseFiles(t, unmarkedBase)
+	var card int64
+	p.with(t, func(s *store.Store) {
+		card = p.card(t, s, unmarkedCard)
+		p.publish(t, s, card, false)
+	})
+	p.moveOriginRemoving(t, unmarkedMain, "gone.txt")
+	e := newFakeEngine()
+	core := p.start(t, e, 3)
+	last := p.waitFor(t, card, implementWaits, "")
+	waitUntil(t, "the implement run starts", func() bool { return slices.Contains(e.snapshot().started, card) })
+	core.stop(t)
+	if want := "main moved and the change no longer applies: bin.dat, gone.txt"; last.Reason != want {
+		t.Errorf("the entry is %+v, want the reason %q", last, want)
+	}
+	merge := gitIn(t, p.cfg.Repo, "rev-parse", "refs/heads/kiln/card-1")
+	if got := gitIn(t, p.cfg.Repo, "show", merge+":bin.dat"); got != strings.TrimSpace(unmarkedCard["bin.dat"]) {
+		t.Errorf("bin.dat of the merge is %q, want the card's", got)
+	}
+	run := fmt.Sprintf("%s-1-4", p.instance)
+	told := string(readFile(t, filepath.Join(p.cfg.Data, "instructions", run+".md")))
+	if h := toldParts(t, told, instructions.Implement); !slices.Equal(h, []string{"## The card", "## The approved spec", "## What changed in main"}) {
+		t.Errorf("the implement run is told the headings %q", h)
+	}
+	want := mainMovedHeading + "\n\n" + mainMoved(card, nil, []string{"bin.dat", "gone.txt"})
+	if !strings.HasSuffix(told, want) {
+		t.Errorf("the implement run is told\n%s\nwant it to end with\n%s", told, want)
+	}
+	if u := "These files collided in that merge without conflict markers, so nothing in them shows it:\n\n```text\nbin.dat\ngone.txt\n```\n"; !strings.Contains(told, u) {
+		t.Errorf("the implement run is not told %q", u)
+	}
+	if strings.Contains(told, "## The last review") {
+		t.Errorf("the implement run is told the review that passed")
+	}
+
+	// The run saves its work on the merge and finishes: the review run of the
+	// round is told the files under what the update was for.
+	saved := p.resolve(t, card, map[string]string{"bin.dat": "main\x00card\n"})
+	p.with(t, func(s *store.Store) {
+		if _, err := s.EndRun(run, store.Finished, "exit 0, result success, 1 turns, $0.0001, saved", reviewWaits, store.Cost{},
+			&store.Doc{Kind: store.KindReport, Text: "# Report\n"}, &store.Doc{Kind: store.KindPullRequest, Text: publishText}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	e = newFakeEngine()
+	core = p.start(t, e, 3)
+	waitUntil(t, "the review run starts", func() bool { return slices.Contains(e.snapshot().started, card) })
+	core.stop(t)
+	review := fmt.Sprintf("%s-1-5", p.instance)
+	told = string(readFile(t, filepath.Join(p.cfg.Data, "instructions", review+".md")))
+	if !strings.Contains(told, forHeading+"\n\n"+forIntro+"\n\n"+mainMovedHeading+"\n\n"+mainMoved(card, nil, []string{"bin.dat", "gone.txt"})+"\n\n"+updateHeading) {
+		t.Errorf("the review run is not told the files under what the update was for:\n%s", told)
+	}
+
+	// The review goes back on the save: the next implement run is told the
+	// review, and the files no more.
+	p.with(t, func(s *store.Store) {
+		if r, err := s.Run(review); err != nil || r.Commit != saved {
+			t.Fatalf("the review run is %+v (%v), want it on the save %s", r, err, saved)
+		}
+		if _, err := s.EndRun(review, store.Finished, "exit 0, result success", reviewNeedsYou, store.Cost{},
+			&store.Doc{Kind: store.KindReview, Text: goesBack + "\n\n- A finding.\n"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.MoveSentBack(card, reviewNeedsYou, implementWaits, "sent back by the test"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	e = newFakeEngine()
+	core = p.start(t, e, 3)
+	waitUntil(t, "the next implement run starts", func() bool { return slices.Contains(e.snapshot().started, card) })
+	core.stop(t)
+	told = string(readFile(t, filepath.Join(p.cfg.Data, "instructions", fmt.Sprintf("%s-1-6", p.instance)+".md")))
+	if h := toldParts(t, told, instructions.Implement); !slices.Equal(h, []string{"## The card", "## The approved spec", "## The last review"}) {
+		t.Errorf("the implement run after the review is told the headings %q", h)
+	}
+	if strings.Contains(told, "without conflict markers") {
+		t.Errorf("the implement run after the review is told the files again:\n%s", told)
+	}
+}
+
+// TestPublishMarkersUnmarked has main move under a card so that its change
+// collides in a file with conflict markers and in files without: the
+// implement run is told both lists; after it saves only its resolution of
+// the marked file and fails, the next run starts from the save and is still
+// told the files without markers.
+func TestPublishMarkersUnmarked(t *testing.T) {
+	p := newPublishing(t)
+	p.baseFiles(t, unmarkedBase)
+	var card int64
+	p.with(t, func(s *store.Store) {
+		card = p.card(t, s, map[string]string{"NOTES.md": "# Notes\nA line of the card.\n", "bin.dat": unmarkedCard["bin.dat"], "gone.txt": unmarkedCard["gone.txt"]})
+		p.publish(t, s, card, false)
+	})
+	p.moveOriginRemoving(t, map[string]string{"NOTES.md": "# Notes\nA line of other work.\n", "bin.dat": unmarkedMain["bin.dat"]}, "gone.txt")
+	e := newFakeEngine()
+	core := p.start(t, e, 3)
+	last := p.waitFor(t, card, implementWaits, "")
+	waitUntil(t, "the implement run starts", func() bool { return slices.Contains(e.snapshot().started, card) })
+	core.stop(t)
+	if want := "main moved and the change no longer applies: NOTES.md, bin.dat, gone.txt"; last.Reason != want {
+		t.Errorf("the entry is %+v, want the reason %q", last, want)
+	}
+	first := fmt.Sprintf("%s-1-4", p.instance)
+	told := string(readFile(t, filepath.Join(p.cfg.Data, "instructions", first+".md")))
+	if !strings.HasSuffix(told, mainMovedHeading+"\n\n"+mainMoved(card, []string{"NOTES.md"}, []string{"bin.dat", "gone.txt"})) {
+		t.Errorf("the implement run is told\n%s", told)
+	}
+	if !strings.Contains(told, "Every other file is merged already, but for those in the list below.") || strings.Contains(told, "Every other file is merged already. Each") {
+		t.Errorf("the implement run is told that every other file is merged:\n%s", told)
+	}
+
+	// The run resolves NOTES.md, its save is kept, and it fails.
+	partial := p.resolve(t, card, map[string]string{"NOTES.md": "# Notes\nA line of other work.\nA line of the card.\n"})
+	p.with(t, func(s *store.Store) {
+		if _, err := s.EndRun(first, store.Failed, "exit 1, no result, saved", implementNeedsYou, store.Cost{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Decide(card, store.Again, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	e = newFakeEngine()
+	core = p.start(t, e, 3)
+	waitUntil(t, "the second implement run starts", func() bool { return slices.Contains(e.snapshot().started, card) })
+	core.stop(t)
+	run := fmt.Sprintf("%s-1-5", p.instance)
+	p.with(t, func(s *store.Store) {
+		if r, err := s.Run(run); err != nil || r.Commit != partial {
+			t.Errorf("the run is %+v (%v), want it from the partial save %s", r, err, partial)
+		}
+	})
+	told = string(readFile(t, filepath.Join(p.cfg.Data, "instructions", run+".md")))
+	if h := toldParts(t, told, instructions.Implement); !slices.Equal(h, []string{"## The card", "## The approved spec", "## What changed in main"}) {
+		t.Errorf("the run after a partial save is told the headings %q", h)
+	}
+	if !strings.HasSuffix(told, mainMovedHeading+"\n\n"+mainMoved(card, nil, []string{"bin.dat", "gone.txt"})) {
+		t.Errorf("the run after a partial save is told\n%s", told)
+	}
+}
+
+// TestUnmarkedSince finds the files that collided without conflict markers
+// in Kiln's merges of main on a branch: all three names of a rename on both
+// sides, none for a merge whose files all hold markers, and none for a branch
+// without Kiln's merge.
+func TestUnmarkedSince(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name   string
+		branch func(work string) // changes the branch, in a work tree at the base
+		main   func(work string) // changes main, in a work tree at the base
+		merge  string            // the merge's message, "" for no merge
+		want   []string
+	}{
+		{"rename on both sides",
+			func(w string) { gitIn(t, w, "mv", "ren.txt", "ren-b.txt") },
+			func(w string) { gitIn(t, w, "mv", "ren.txt", "ren-m.txt") },
+			mergeMessage(1), []string{"ren-b.txt", "ren-m.txt", "ren.txt"}},
+		{"a behind merge with markers",
+			func(w string) { write(t, w, map[string]string{"NOTES.md": "# Notes\nThe branch's.\n"}) },
+			func(w string) { write(t, w, map[string]string{"NOTES.md": "# Notes\nMain's.\n"}) },
+			behindMessage(1), nil},
+		{"no merge of Kiln's",
+			func(w string) { write(t, w, map[string]string{"NOTES.md": "# Notes\nThe branch's.\n"}) },
+			func(w string) { write(t, w, map[string]string{"other.txt": "main's\n"}) },
+			"", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := stagedCore(t)
+			work := filepath.Join(filepath.Dir(c.Repo), "work")
+			commitMain(t, c.Repo, map[string]string{"ren.txt": "a file to rename\nwith lines\nenough to be found again\n"})
+			base := gitIn(t, work, "rev-parse", "HEAD")
+			tc.branch(work)
+			gitIn(t, work, "add", "--all")
+			gitIn(t, work, "commit", "--quiet", "--message", "the card's")
+			gitIn(t, work, "push", "--quiet", c.Repo, "HEAD:refs/heads/kiln/card-1")
+			tip := gitIn(t, work, "rev-parse", "HEAD")
+			gitIn(t, work, "checkout", "--quiet", "--detach", base)
+			tc.main(work)
+			gitIn(t, work, "add", "--all")
+			gitIn(t, work, "commit", "--quiet", "--message", "main's")
+			gitIn(t, work, "push", "--quiet", c.Repo, "HEAD:refs/heads/main")
+			main := gitIn(t, work, "rev-parse", "HEAD")
+			repo := settings.Repo{Copy: c.Repo}
+			commit := tip
+			if tc.merge != "" {
+				merge, _, err := c.mergeMain(ctx, repo, 1, tip, main, tc.merge, "", nil)
+				if err != nil || merge == "" {
+					t.Fatalf("the merge is %q (%v)", merge, err)
+				}
+				commit = merge
+			}
+			got, err := c.unmarkedSince(ctx, repo, 1, commit)
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Errorf("unmarkedSince is %q (%v), want %q", got, err, tc.want)
 			}
 		})
 	}

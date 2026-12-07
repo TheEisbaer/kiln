@@ -239,8 +239,8 @@ func TestBehindConflict(t *testing.T) {
 			t.Errorf("NOTES.md of the merge lacks %q:\n%s", want, notes)
 		}
 	}
-	if told := b.told(t, w); !strings.HasSuffix(told, "\n"+mainMovedHeading+"\n\n"+mainMoved(w, []string{"NOTES.md"})) &&
-		!strings.Contains(told, mainMovedHeading+"\n\n"+mainMoved(w, []string{"NOTES.md"})) {
+	if told := b.told(t, w); !strings.HasSuffix(told, "\n"+mainMovedHeading+"\n\n"+mainMoved(w, []string{"NOTES.md"}, nil)) &&
+		!strings.Contains(told, mainMovedHeading+"\n\n"+mainMoved(w, []string{"NOTES.md"}, nil)) {
 		t.Errorf("the instruction does not tell what changed in main:\n%s", told)
 	}
 	if !strings.Contains(b.out.String(), "; these files collide: NOTES.md\n") {
