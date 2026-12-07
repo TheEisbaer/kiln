@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -2178,5 +2179,47 @@ func TestMigrateV18(t *testing.T) {
 	}
 	if got, err := s.Corrections(c3.ID); err != nil || len(got) != 0 {
 		t.Errorf("card 3 after a new spec: %+v, %v", got, err)
+	}
+}
+
+func TestReviews(t *testing.T) {
+	s := open(t)
+	card := mustCreate(t, s, "a card")
+	end := func(n int, stage Stage, commit string, doc *Doc) string {
+		t.Helper()
+		if _, err := s.Move(card.ID, State{stage, Run}, CauseDeveloper); err != nil {
+			t.Fatal(err)
+		}
+		id := fmt.Sprintf("ab12cd34-1-%d", n)
+		mustAddRun(t, s, RunRow{ID: id, Card: card.ID, Commit: commit, Model: "claude-opus-5-5", Effort: "high"})
+		if _, err := s.EndRun(id, Finished, "", State{stage, Developer}, Cost{}, doc); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	review := func(text string) *Doc { return &Doc{Kind: KindReview, Text: text} }
+	if got, err := s.Reviews(card.ID); err != nil || len(got) != 0 {
+		t.Errorf("a card without reviews has %+v (%v)", got, err)
+	}
+	end(1, Spec, "aa", specDoc("the first spec"))
+	end(2, Review, "bb", review("Verdict: goes back\n"))
+	end(3, Review, "cc", review("Verdict: passes\n"))
+	got, err := s.Reviews(card.ID)
+	want := []ReviewRow{{"ab12cd34-1-3", "cc", "Verdict: passes\n"}, {"ab12cd34-1-2", "bb", "Verdict: goes back\n"}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("Reviews is %+v (%v), want %+v", got, err, want)
+	}
+	// A newer spec leaves the reviews before it out; another card's are its own.
+	end(4, Spec, "dd", specDoc("the second spec"))
+	if got, err := s.Reviews(card.ID); err != nil || len(got) != 0 {
+		t.Errorf("after a newer spec Reviews is %+v (%v)", got, err)
+	}
+	end(5, Review, "ee", review("Verdict: goes back\n"))
+	other := mustCreate(t, s, "another")
+	if got, err := s.Reviews(other.ID); err != nil || len(got) != 0 {
+		t.Errorf("another card has %+v (%v)", got, err)
+	}
+	if got, err := s.Reviews(card.ID); err != nil || len(got) != 1 || got[0].Commit != "ee" {
+		t.Errorf("after the newer spec Reviews is %+v (%v)", got, err)
 	}
 }

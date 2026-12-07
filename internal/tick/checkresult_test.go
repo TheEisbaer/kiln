@@ -272,8 +272,8 @@ func TestCheckFailedToImplement(t *testing.T) {
 	review := filepath.Join(p.cfg.Data, "instructions", fmt.Sprintf("%s-1-5.md", p.instance))
 	waitUntil(t, "the review run is told", func() bool { _, err := os.Stat(review); return err == nil })
 	core.stop(t)
-	if told := string(readFile(t, review)); strings.Contains(told, "## The failed check") || strings.Contains(told, "FAIL TestOne") {
-		t.Errorf("the review run is told the failed check:\n%s", told)
+	if h := toldParts(t, string(readFile(t, review)), instructions.Review); !slices.Equal(h, []string{"## The card", "## The approved spec", "## The implement report", "## What the update was for", "## The failed check", "## The update", "## The change"}) {
+		t.Errorf("the review run is told the headings %q", h)
 	}
 	if !strings.Contains(core.out.String(), "card 1: "+sentence+"\n") || strings.Contains(core.out.String(), "TestOne") {
 		t.Errorf("the core said\n%s", core.out)

@@ -675,6 +675,12 @@ func stagedCore(t *testing.T) (*core, string) {
 // endRun ends a run of card 1 in the stage, with its document, as a run would.
 func endRun(t *testing.T, c *core, s store.Stage, to store.State, docs ...*store.Doc) {
 	t.Helper()
+	endRunAt(t, c, "c0ffee", s, to, docs...)
+}
+
+// endRunAt is endRun for a run that started from the commit.
+func endRunAt(t *testing.T, c *core, commit string, s store.Stage, to store.State, docs ...*store.Doc) {
+	t.Helper()
 	if _, err := c.store.Move(1, store.State{Stage: s, WaitsFor: store.Run}, store.CauseDeveloper); err != nil {
 		t.Fatal(err)
 	}
@@ -683,7 +689,7 @@ func endRun(t *testing.T, c *core, s store.Stage, to store.State, docs ...*store
 		t.Fatal(err)
 	}
 	id := fmt.Sprintf("ab12cd34-1-%d", n+1)
-	if err := c.store.AddRun(store.RunRow{ID: id, Card: 1, Commit: "c0ffee", Model: "claude-opus-5-5", Effort: "high"}, 8); err != nil {
+	if err := c.store.AddRun(store.RunRow{ID: id, Card: 1, Commit: commit, Model: "claude-opus-5-5", Effort: "high"}, 8); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.store.EndRun(id, store.Finished, "", to, store.Cost{}, docs...); err != nil {

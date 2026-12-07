@@ -147,8 +147,11 @@ func TestCheckReviewSendBack(t *testing.T) {
 	e.open(card, "exit")
 	review := filepath.Join(p.cfg.Data, "instructions", fmt.Sprintf("%s-1-5.md", p.instance))
 	waitUntil(t, "the review run is told", func() bool { _, err := os.Stat(review); return err == nil })
-	if told := string(readFile(t, review)); strings.Contains(told, feedbackHeading) || strings.Contains(told, "say why this line") {
-		t.Errorf("the review run is told the feedback:\n%s", told)
+	told = string(readFile(t, review))
+	h := toldParts(t, told, instructions.Review)
+	if i := slices.Index(h, "## What the update was for"); i < 0 || !slices.Equal(h[i:i+3], []string{"## What the update was for", feedbackHeading, "## The update"}) ||
+		!strings.Contains(told, "say why this line") {
+		t.Errorf("the review run is told the headings %q, not the feedback under what the update was for", h)
 	}
 	waitUntil(t, "the second publishing", func() bool { return p.calls(t) >= 2 })
 	p.waitFor(t, card, atHost, "published as ")

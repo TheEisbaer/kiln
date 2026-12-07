@@ -1972,6 +1972,9 @@ func (c *core) told(ctx context.Context, repo settings.Repo, row store.RunRow, c
 		return "", "", err
 	}
 	parts = append(parts, correctionsParts(card.Stage, corrections)...)
+	// report is the newest document of a review run's card when it is a
+	// report: the implement run's account.
+	var report *store.Document
 	if card.Stage == store.Review {
 		made, err := c.store.ProposalsOn(card.ID)
 		if err != nil {
@@ -1988,47 +1991,15 @@ func (c *core) told(ctx context.Context, repo settings.Repo, row store.RunRow, c
 		}
 		if err == nil && newest.Kind == store.KindReport {
 			parts = append(parts, reportHeading, fenced(newest.Text, "markdown"))
+			report = &newest
 		}
 	}
 	if card.Stage == store.Implement {
-		last, err := c.store.Newest(card.ID, store.KindSpec, store.KindReview)
+		sent, err := c.sentBackParts(ctx, repo, card.ID, row.Commit)
 		if err != nil {
 			return "", "", err
 		}
-		// A run that starts from a commit that still holds Kiln's conflict
-		// markers, from its merge of main into the card's branch, is told
-		// which files they are in.
-		collide, err := markedFiles(ctx, repo.Copy, row.Commit, card.ID)
-		if err != nil {
-			return "", "", err
-		}
-		// A review that passed is the newest document of a card in implement
-		// when the developer sent the change back from it, or when main moved
-		// under it; it has nothing to fix then, and is told only after the
-		// developer's send-back.
-		// A failed check on the Git host, or a reviewer's feedback there,
-		// newer than the newest spec and review is told in the place of a
-		// review that passed.
-		host, fromHost, err := c.store.FromHost(card.ID)
-		if err != nil {
-			return "", "", err
-		}
-		v := verdictLine(last.Text)
-		switch {
-		case fromHost && host.Cause == store.CauseHost:
-			later, _, err := c.store.FeedbackAfter(card.ID, host.Number)
-			if err != nil {
-				return "", "", err
-			}
-			parts = append(parts, feedbackHeading, feedbackPart(host.Reason, later.Reason))
-		case fromHost:
-			parts = append(parts, failedCheckHeading, failedCheckPart(host.Reason))
-		case last.Kind == store.KindReview && (v == goesBack || (v == passes && len(collide) == 0)):
-			parts = append(parts, "## The last review", fenced(last.Text, "markdown"))
-		}
-		if len(collide) > 0 {
-			parts = append(parts, mainMovedHeading, mainMoved(card.ID, collide))
-		}
+		parts = append(parts, sent...)
 		return told(append(parts, config...)), "", nil
 	}
 	diff, size, err := changeOf(ctx, repo.Copy, row.Commit)
@@ -2039,7 +2010,135 @@ func (c *core) told(ctx context.Context, repo settings.Repo, row store.RunRow, c
 		return "", "the change is " + mebibytes(size) + " as a diff, more than 1 MiB; no review run is started", nil
 	}
 	parts = append(parts, config...)
+	if report != nil {
+		update, err := c.updateParts(ctx, repo, row, card, *report)
+		if err != nil {
+			return "", "", err
+		}
+		parts = append(parts, update...)
+	}
 	return told(append(parts, "## The change", fenced(diff, "diff"))), "", nil
+}
+
+// sentBackParts is what an implement run is told about why the card came back
+// to it, as parts: the reviewer's feedback on the pull request, the failed
+// check, or the last review, and what changed in main. commit is the commit
+// the run starts from, for the files that still hold Kiln's conflict markers.
+func (c *core) sentBackParts(ctx context.Context, repo settings.Repo, card int64, commit string) ([]string, error) {
+	var parts []string
+	last, err := c.store.Newest(card, store.KindSpec, store.KindReview)
+	if err != nil {
+		return nil, err
+	}
+	// A run that starts from a commit that still holds Kiln's conflict
+	// markers, from its merge of main into the card's branch, is told
+	// which files they are in.
+	collide, err := markedFiles(ctx, repo.Copy, commit, card)
+	if err != nil {
+		return nil, err
+	}
+	// A review that passed is the newest document of a card in implement
+	// when the developer sent the change back from it, or when main moved
+	// under it; it has nothing to fix then, and is told only after the
+	// developer's send-back.
+	// A failed check on the Git host, or a reviewer's feedback there,
+	// newer than the newest spec and review is told in the place of a
+	// review that passed.
+	host, fromHost, err := c.store.FromHost(card)
+	if err != nil {
+		return nil, err
+	}
+	v := verdictLine(last.Text)
+	switch {
+	case fromHost && host.Cause == store.CauseHost:
+		later, _, err := c.store.FeedbackAfter(card, host.Number)
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, feedbackHeading, feedbackPart(host.Reason, later.Reason))
+	case fromHost:
+		parts = append(parts, failedCheckHeading, failedCheckPart(host.Reason))
+	case last.Kind == store.KindReview && (v == goesBack || (v == passes && len(collide) == 0)):
+		parts = append(parts, "## The last review", fenced(last.Text, "markdown"))
+	}
+	if len(collide) > 0 {
+		parts = append(parts, mainMovedHeading, mainMoved(card, collide))
+	}
+	return parts, nil
+}
+
+// updateHeading and forHeading begin the parts of a review run after a
+// send-back (ADR 0015).
+const (
+	forHeading    = "## What the update was for"
+	updateHeading = "## The update"
+)
+
+// updateParts are the parts a review run after a send-back is told besides
+// those of a first review: what the update was for, as the implement run had
+// it, and the update as a diff. It gives none when the run is not after a
+// send-back, or when the update cannot be told (the core says so then).
+// report is the newest document of the card, a report.
+func (c *core) updateParts(ctx context.Context, repo settings.Repo, row store.RunRow, card store.Card, report store.Document) ([]string, error) {
+	reviews, err := c.store.Reviews(card.ID)
+	if err != nil {
+		return nil, err
+	}
+	var last *store.ReviewRow
+	for i, r := range reviews {
+		if v := verdictLine(r.Text); v == passes || v == goesBack {
+			last = &reviews[i]
+			break
+		}
+	}
+	if last == nil {
+		return nil, nil
+	}
+	diff, _, why, err := updateOf(ctx, repo.Copy, last.Commit, row.Commit)
+	if err != nil {
+		return nil, err
+	}
+	if why != "" {
+		fmt.Fprintf(c.out, "card %d: the review run is told the whole change only, not the update: %s\n", card.ID, why)
+		return nil, nil
+	}
+	// The implement run's own commit, from which it was told what it was told.
+	implement, err := c.store.Run(report.Run)
+	if err != nil {
+		return nil, err
+	}
+	sent, err := c.sentBackParts(ctx, repo, card.ID, implement.Commit)
+	if err != nil {
+		return nil, err
+	}
+	intro := forIntro
+	if len(sent) == 0 {
+		intro = forIntroNone
+	}
+	parts := append([]string{forHeading, intro}, sent...)
+	return append(parts, updateHeading, updatePart(last, row.Commit, diff)), nil
+}
+
+const forIntro = "The implement run that made the update below was told what follows, up to `## The update`, " +
+	"besides the card, the spec and the developer's notes above, which it was told as well. " +
+	"It is told here as that run had it, addressed to that run: it is what the update was for."
+
+const forIntroNone = "The implement run that made the update below was told no part besides the card, the spec and the developer's notes above, " +
+	"so the update was made for the developer's notes."
+
+// updatePart tells which commits the update lies between, how main's changes
+// were left out, and the update as a diff.
+func updatePart(last *store.ReviewRow, commit, diff string) string {
+	text := "The update is what the implement runs changed since the last review that judged the change. " +
+		"That review, `" + last.Run + "`, judged the commit " + last.Commit + " and ended with `" + verdictLine(last.Text) + "`. " +
+		"This review judges the commit " + commit + ". " +
+		"Main's changes are left out: the commit " + last.Commit + " was merged onto main where the change now starts, " +
+		"and the result is diffed against the commit " + commit + ". " +
+		"Conflict markers labelled with commit names, shown as removed lines, are Kiln's merge of main and not the change."
+	if diff == "" {
+		return text + "\n\nThe update changes nothing."
+	}
+	return text + "\n\n" + fenced(diff, "diff")
 }
 
 // reportHeading begins the part that tells a review run the implement report.
@@ -2469,7 +2568,13 @@ func changeOf(ctx context.Context, repo, commit string) (string, int64, error) {
 	if err != nil {
 		return "", 0, err
 	}
-	cmd := gitCommand(ctx, repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", base, commit)
+	return diffOf(ctx, repo, base, commit)
+}
+
+// diffOf is the diff from one commit or tree to another, and its size in
+// bytes. A diff over maxDiff is not kept: only its size is given.
+func diffOf(ctx context.Context, repo, from, to string) (string, int64, error) {
+	cmd := gitCommand(ctx, repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", from, to)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
@@ -2493,4 +2598,43 @@ func changeOf(ctx context.Context, repo, commit string) (string, int64, error) {
 		return "", n, nil
 	}
 	return kept.String(), n, nil
+}
+
+// updateOf is the update of a review after a send-back: the diff from the
+// commit last, which the card's last judged review judged, merged onto the
+// main the change now starts from (as git merge-tree --write-tree does, the
+// merge Kiln makes of main into the branch), to commit. Main's changes that
+// came in through Kiln's merges are in both sides, so they are left out. When
+// no merge of main came in between, it is the diff from last to commit.
+//
+// The update is not given, and why says so, when last is not a commit of the
+// copy, when the merge cannot be made, or when the update is over maxDiff.
+// A cancelled context is an error.
+func updateOf(ctx context.Context, repo, last, commit string) (diff string, size int64, why string, err error) {
+	base, err := gitLine(ctx, repo, "merge-base", "HEAD", commit)
+	if err != nil {
+		return "", 0, "", err
+	}
+	judged, err := gitLine(ctx, repo, "rev-parse", "--verify", "--end-of-options", last+"^{commit}")
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", 0, "", ctx.Err()
+		}
+		return "", 0, "the commit the last review judged, " + last + ", is not in the copy of the repo", nil
+	}
+	tree, _, err := mergeTree(ctx, repo, judged, base)
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", 0, "", ctx.Err()
+		}
+		return "", 0, "the commit the last review judged cannot be merged onto the change's base: " + err.Error(), nil
+	}
+	diff, size, err = diffOf(ctx, repo, tree, commit)
+	if err != nil {
+		return "", 0, "", err
+	}
+	if size > maxDiff {
+		return "", size, "the update is " + mebibytes(size) + " as a diff, more than 1 MiB", nil
+	}
+	return diff, size, "", nil
 }
