@@ -252,6 +252,8 @@ echo "$last"
 
 **On another Git host**, write the two commands yourself, keep them outside every repo, and set `PUBLISH` and `CHECK_RESULT` to them; leave `WORK_ITEM` empty unless your command links work items. The publish command gets the card's commit and branch, pushes it and prints the pull request's address last. The check result command gets a commit and prints `pending`, `passed`, `failed`, `closed`, `review` or `expired` last. Their contracts are `--publish-command` and `--check-result-command` in README's [Starting it](../README.md#starting-it).
 
+**Replies, if you want them.** Kiln can post the implement run's reply under each reviewer's comment that an update changed, once the update is published, with a command of your own that the settings file names as `reply_command`; set `REPLY_COMMAND` in `~/kiln/values.sh` to it, and leave it unset for none. Kiln ships none yet; its contract, and what your check result command prints for it, are `reply_command` in README's [Starting it](../README.md#starting-it).
+
 ## 8. The settings file
 
 The settings file names the instance's repos and their commands. It holds commands, so it stays outside every repo, with mode 0600.
@@ -261,13 +263,14 @@ The settings file names the instance's repos and their commands. It holds comman
 . "$HOME/kiln/values.sh"
 jq -n --arg kiln "$KILN" --arg name "$REPO_NAME" --argjson limit "$LIMIT" \
       --arg pub "$PUBLISH" --arg check "$CHECK_RESULT" \
-      --arg item "$WORK_ITEM" --arg hosts "$SPEC_HOSTS" \
+      --arg item "$WORK_ITEM" --arg hosts "$SPEC_HOSTS" --arg reply "${REPLY_COMMAND-}" \
     '{limit: $limit,
       repos: [{name: "kiln", copy: ($kiln + "/kiln.git"), own: true},
               ({name: $name, copy: ($kiln + "/team.git"), limit: $limit,
                 publish_command: $pub, check_result_command: $check}
                + (if $item == "" then {} else {work_item: $item} end)
-               + (if $hosts == "" then {} else {spec_hosts: ($hosts | split(","))} end))]}' \
+               + (if $hosts == "" then {} else {spec_hosts: ($hosts | split(","))} end)
+               + (if $reply == "" then {} else {reply_command: $reply} end))]}' \
     >"$KILN/settings.json.new"
 chmod 600 "$KILN/settings.json.new"
 mv "$KILN/settings.json.new" "$KILN/settings.json"

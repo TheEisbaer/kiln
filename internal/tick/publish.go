@@ -261,8 +261,9 @@ func detach(cmd *exec.Cmd) {
 // change is in main, published again when it no longer merges (testAtHost).
 // The update looks at Kiln's own main only (update.go). Then a checker is
 // started for every card still at the Git host whose check is due
-// (checkresult.go), never for one the test moved in this round, and a
-// publisher for every card the core publishes, each with its card's repo.
+// (checkresult.go), never for one the test moved in this round, a replier
+// for every such card whose look is due (reply.go), and a publisher for every
+// card the core publishes, each with its card's repo.
 //
 // The tick waits for the fetches at most fetchWait in all, so that a slow
 // origin holds no run back for long; a publisher waits for it to its end.
@@ -330,6 +331,7 @@ func (c *core) atHostRound(ctx context.Context, fetch map[string]bool) error {
 	}
 	for _, s := range sides {
 		c.startCheckers(ctx, s.repo, s.published, s.waiting)
+		c.startRepliers(ctx, s.repo, s.published)
 	}
 	c.checkUpdate(ctx, moved)
 	for _, s := range sides {

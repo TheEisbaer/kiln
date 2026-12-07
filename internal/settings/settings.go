@@ -1,6 +1,6 @@
 // Package settings holds the instance's repos as the core knows them: for
 // each, its name, its bare copy, its publish command, its check result
-// command, its spec runs' list of hosts, its limit, its own toolchain, if
+// command, its reply command, its spec runs' list of hosts, its limit, its own toolchain, if
 // any, the memory and CPUs of its runs, and which one is Kiln's own
 // (ADR 0025); and the instance's limit (ADR 0014). The repos come from the
 // settings file, which Load reads, or, for a core started from its flags,
@@ -32,6 +32,10 @@ type Repo struct {
 	Copy               string
 	PublishCommand     string
 	CheckResultCommand string
+	// ReplyCommand posts a reply under a reviewer's comment on the Git host
+	// (ADR 0028); empty, no reply is ever posted for the repo's cards. Only
+	// the settings file gives it: a core started from its flags has none.
+	ReplyCommand string
 	// SpecHosts are the hosts the repo's spec runs may reach (ADR 0017).
 	SpecHosts []string
 	// Own is true for Kiln's own repo, whose merges update the core
@@ -162,6 +166,7 @@ type fileRepo struct {
 	Own                bool     `json:"own"`
 	PublishCommand     string   `json:"publish_command"`
 	CheckResultCommand string   `json:"check_result_command"`
+	ReplyCommand       string   `json:"reply_command"`
 	SpecHosts          []string `json:"spec_hosts"`
 	// WorkItem is "required" or left out.
 	WorkItem string `json:"work_item"`
@@ -327,7 +332,7 @@ func Load(path string) (Settings, error) {
 			return Settings{}, fmt.Errorf("the settings file %s: the repo %q: %w", path, r.Name, err)
 		}
 		repos = append(repos, Repo{Name: r.Name, Copy: r.Copy, Own: r.Own, PublishCommand: r.PublishCommand,
-			CheckResultCommand: r.CheckResultCommand, SpecHosts: r.SpecHosts, Limit: limit,
+			CheckResultCommand: r.CheckResultCommand, ReplyCommand: r.ReplyCommand, SpecHosts: r.SpecHosts, Limit: limit,
 			NeedsWorkItem: r.WorkItem == "required", Toolchain: toolchain, Memory: memory, CPUs: cpus})
 	}
 	if err := Check(repos); err != nil {

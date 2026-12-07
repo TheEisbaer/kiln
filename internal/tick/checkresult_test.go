@@ -35,7 +35,8 @@ import (
 // one with a file and line, one with a control character and a run of four
 // backticks; "since", review after an item of feedback when KILN_SINCE is
 // before the time in dir/since, and passed otherwise; "expired", one expired
-// build named and then expired.
+// build named and then expired; "feedback", review after what
+// dir/feedback.<n> holds, or else dir/feedback.
 const checkCommand = `set -eu
 dir=%s
 n=$(( $(cat "$dir/calls" 2>/dev/null || echo 0) + 1 ))
@@ -56,6 +57,7 @@ case "$mode" in
     exit) echo "token ghp_0123456789abcdef" >&2; rm "$dir/running"; echo failed; exit 1 ;;
     sleep) rm "$dir/running"; sleep 10 & echo $! > "$dir/pid"; wait ;;
     review) printf 'ann NOTES.md:2: say why this line\n\nbob: \033[2Jsee ` + "````" + `go\n'; rm "$dir/running"; echo review ;;
+    feedback) { cat "$dir/feedback.$n" 2>/dev/null || cat "$dir/feedback"; }; echo; rm "$dir/running"; echo review ;;
     since) t=$(cat "$dir/since"); rm "$dir/running"
         if expr "$KILN_SINCE" \< "$t" > /dev/null; then echo "carol: a newer comment"; echo review; else echo passed; fi ;;
     gate) touch "$dir/waiting"; while [ ! -e "$dir/gate" ]; do sleep 0.05; done; rm "$dir/running"

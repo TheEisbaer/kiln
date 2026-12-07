@@ -385,12 +385,7 @@ func (c *core) runCheckResult(ctx context.Context, command, commit, since string
 	defer cancel()
 	cmd := exec.CommandContext(cctx, "sh", "-c", command)
 	cmd.Dir = c.Data
-	for _, e := range os.Environ() {
-		if !strings.HasPrefix(e, "KILN_") {
-			cmd.Env = append(cmd.Env, e)
-		}
-	}
-	cmd.Env = append(cmd.Env, envCommit+"="+commit, envSince+"="+since)
+	cmd.Env = append(withoutKiln(), envCommit+"="+commit, envSince+"="+since)
 	detach(cmd)
 	stdout, stderr := &tail{max: 64 << 10}, &tail{max: 4 * maxReason}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
@@ -406,6 +401,18 @@ func (c *core) runCheckResult(ctx context.Context, command, commit, since string
 		return "", "", failure
 	}
 	return readCheck(stdout.bytes(), stdout.cut)
+}
+
+// withoutKiln is the core's environment without any name that begins with
+// KILN_, which the check result command and the reply command start from.
+func withoutKiln() []string {
+	var env []string
+	for _, e := range os.Environ() {
+		if !strings.HasPrefix(e, "KILN_") {
+			env = append(env, e)
+		}
+	}
+	return env
 }
 
 // readCheck reads what the check result command printed on its standard
