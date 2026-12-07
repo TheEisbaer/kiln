@@ -1,0 +1,146 @@
+#!/bin/sh
+# The reply command for a repo on Azure DevOps, shipped with Kiln: a repo's settings name it as
+# its `reply_command`, with the path of the repo's copy as its one argument, which fixes the repo
+# in the command (the core tells a reply command no KILN_REPO):
+#
+#   "reply_command": "<kiln>/scripts/azure-devops/reply /path/to/copy.git"
+#
+# The core runs it with KILN_COMMIT, the published commit, KILN_REPLY_TO, a token as the check
+# result command prints it (`Reply-To: <thread id>/<comment id>`), and KILN_REPLY_FILE, the
+# reply's text, which ends with Kiln's trailer. It posts that text as one reply in the thread,
+# with the comment as its parent, on the active pull request of KILN_COMMIT, under the
+# developer's own az sign-in.
+#
+# Exit statuses, which the core reads: 0 posted, or already there; 3 refused for good (a token
+# this check result command does not print, a thread or comment that is gone or is not a text
+# comment, or a hit of gitleaks); 2 anything else, which the core tries again later. Every
+# command that can fail is followed by `|| fail`: under set -e a failing command's own status
+# would leak out, and an az that exits 3 would read as a refusal for good.
+#
+# It needs az with the azure-devops extension, signed in, git, jq and gitleaks. The developer's
+# names to refuse reach gitleaks as GITLEAKS_CONFIG, as for publish. It adds one comment and
+# makes no other call that writes: no thread status, no vote, no description, no title, no
+# push. Nothing it prints holds the origin, a token or what gitleaks found. No set -x anywhere.
+set -eu
+
+fail() { echo "azure-devops reply: $1" >&2; exit 2; }
+refuse() { echo "azure-devops reply: $1" >&2; exit 3; }
+
+[ -z "${CLAUDECODE:-}" ] || fail "a Claude Code session never replies; the core does."
+
+[ $# -eq 1 ] || fail "usage: reply <path of the repo's copy>"
+copy=$1
+
+commit=${KILN_COMMIT:-}
+case "$commit" in *[!0-9a-f]*|'') fail "KILN_COMMIT is not a commit." ;; esac
+[ ${#commit} -eq 40 ] || fail "KILN_COMMIT is not 40 hex digits."
+replyfile=${KILN_REPLY_FILE:-}
+{ [ -n "$replyfile" ] && [ -r "$replyfile" ]; } || fail "cannot read KILN_REPLY_FILE."
+token=${KILN_REPLY_TO:-}
+[ -n "$token" ] || fail "KILN_REPLY_TO is not set."
+
+for tool in az git jq gitleaks; do
+  command -v "$tool" >/dev/null 2>&1 ||
+    fail "$tool is not on the PATH; the command needs az with the azure-devops extension, git, jq and gitleaks."
+done
+az extension show --name azure-devops >/dev/null 2>&1 ||
+  fail "az has no azure-devops extension: az extension add --name azure-devops"
+
+# The Git host's coordinates, from the copy's origin as written, before any insteadOf. Only
+# https://[<user>@]dev.azure.com/<org>/<project>/_git/<repo> is taken. The origin is never
+# printed: it may hold a credential.
+bad_origin() { fail "the copy's origin is not an Azure DevOps repository."; }
+origin=$(git -C "$copy" config --get remote.origin.url) || bad_origin
+case "$origin" in https://*) ;; *) bad_origin ;; esac
+path=${origin#https://}
+case "$path" in
+  dev.azure.com/*) ;;
+  *@dev.azure.com/*)
+    user=${path%%@dev.azure.com/*}
+    case "$user" in */*|*@*) bad_origin ;; esac
+    path=${path#"$user"@} ;;
+  *) bad_origin ;;
+esac
+path=${path#dev.azure.com/}
+case "$path" in */*/_git/*) ;; *) bad_origin ;; esac
+org=${path%%/*}; rest=${path#*/}
+project=${rest%%/_git/*}; repo=${rest#*/_git/}
+for segment in "$org" "$project" "$repo"; do
+  case "$segment" in
+    ''|.|..|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._%~-]*) bad_origin ;;
+  esac
+done
+orgurl="https://dev.azure.com/$org"
+project=$(printf '%s' "$project" | sed 's/%20/ /g')
+
+# The token: <thread id>/<comment id>, two whole numbers from 1. Any other is not one the check
+# result command prints, so no later try can succeed.
+case "$token" in */*) ;; *) refuse "the token is not <thread>/<comment>." ;; esac
+thread=${token%%/*}; comment=${token#*/}
+for n in "$thread" "$comment"; do
+  case "$n" in ''|0*|*[!0-9]*) refuse "the token is not <thread>/<comment>." ;; esac
+done
+
+# The scan. Status 9 is a hit, final; 0 goes on; any other, a fatal error of gitleaks such as a
+# bad GITLEAKS_CONFIG, is tried again later. What gitleaks found is never printed.
+if gitleaks stdin --no-banner --exit-code 9 <"$replyfile" >/dev/null 2>&1; then status=0; else status=$?; fi
+case "$status" in
+  0) ;;
+  9) refuse "gitleaks flags the reply; nothing was posted." ;;
+  *) fail "gitleaks failed (exit $status); nothing was posted." ;;
+esac
+
+# The active pull request whose source is the published commit, with its creator and the ids of
+# its repository and project, as check-result finds it.
+list=$(az repos pr list --organization "$orgurl" --project "$project" --repository "$repo" \
+  --status active --top 1000 -o json) || fail "cannot list the pull requests (is az signed in?)."
+found=$(printf '%s' "$list" | jq -r --arg commit "$commit" '
+  [.[] | select(.lastMergeSourceCommit.commitId == $commit)][0] // empty
+  | "\(.pullRequestId) \(.createdBy.id) \(.repository.id) \(.repository.project.id)"') ||
+  fail "cannot read the list of pull requests."
+[ -n "$found" ] || fail "no active pull request of the commit."
+read -r pr creator repo_id project_id <<EOF
+$found
+EOF
+case "$pr" in ''|*[!0-9]*) fail "Azure DevOps gave no pull request number." ;; esac
+for id in "$creator" "$repo_id" "$project_id"; do
+  case "$id" in ''|*[!0-9A-Fa-f-]*) fail "Azure DevOps gave no ids for pull request $pr." ;; esac
+done
+
+threads=$(az devops invoke --organization "$orgurl" --area git --resource pullRequestThreads \
+  --route-parameters project="$project_id" repositoryId="$repo_id" pullRequestId="$pr" \
+  --api-version 7.1 -o json) || fail "cannot read the comments of pull request $pr (is az signed in?)."
+
+# The comment the token names: in a thread not deleted, not deleted, of type text.
+named=$(printf '%s' "$threads" | jq -r --argjson thread "$thread" --argjson comment "$comment" '
+  [.value[]? | select(.id == $thread and .isDeleted != true) | (.comments // [])[]
+    | select(.id == $comment and .isDeleted != true and .commentType == "text")] | length') ||
+  fail "cannot read the comments of pull request $pr."
+[ "$named" != 0 ] || refuse "the comment $token is not a comment of pull request $pr, or it is deleted."
+
+# Its own earlier reply: a reply to that comment, by the pull request's creator (the same
+# sign-in), holding the whole trailer, with the 12 digits of this commit. A reply after a later
+# update holds another trailer, so it is posted.
+trailer="_Posted by Kiln, the developer's coding agent, after the update in $(printf '%.12s' "$commit"); the developer did not type it._"
+earlier=$(printf '%s' "$threads" | jq -r --argjson thread "$thread" --argjson comment "$comment" \
+  --arg creator "$creator" --arg trailer "$trailer" '
+  def id: ascii_downcase | gsub("-"; "");
+  ($creator | id) as $creator
+  | [.value[]? | select(.id == $thread and .isDeleted != true) | (.comments // [])[]
+      | select(.parentCommentId == $comment and ((.author.id // "") | id) == $creator
+          and ((.content // "") | tostring | contains($trailer)))] | length') ||
+  fail "cannot read the comments of pull request $pr."
+[ "$earlier" = 0 ] || exit 0
+
+# The reply, as one comment of the thread with that comment as its parent.
+body=$(mktemp) || fail "cannot make the file of the reply."
+trap 'rm -f "$body"' EXIT
+jq -Rs --argjson parent "$comment" '{content: ., parentCommentId: $parent, commentType: 1}' \
+  <"$replyfile" >"$body" || fail "cannot make the reply's body."
+posted=$(az devops invoke --organization "$orgurl" --area git --resource pullRequestThreadComments \
+  --route-parameters project="$project_id" repositoryId="$repo_id" pullRequestId="$pr" threadId="$thread" \
+  --http-method POST --in-file "$body" --api-version 7.1 -o json) ||
+  fail "cannot post the reply to pull request $pr (is az signed in?)."
+# No id in the answer: the next try's check for the earlier reply finds it, if it was posted.
+printf '%s' "$posted" | jq -e '.id | type == "number"' >/dev/null ||
+  fail "Azure DevOps gave no comment for the reply to pull request $pr."

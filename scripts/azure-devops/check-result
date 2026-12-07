@@ -13,7 +13,9 @@
 # - review: the commit's active pull request has feedback at or after KILN_SINCE: a text comment,
 #   not deleted, in a thread not deleted, or a vote of waiting for author (-5) or rejected (-10),
 #   by anyone but the pull request's creator, the same sign-in that published it. What is printed
-#   before that line is the feedback, oldest first.
+#   before that line is the feedback, oldest first. After the heading of each text comment comes
+#   a line `Reply-To: <thread id>/<comment id>`, when both ids are numbers, which names the
+#   comment for the repo's reply command (scripts/azure-devops/reply); a vote has none.
 # - Otherwise the check: the pull request's blocking build policies (build validation), each for
 #   the published commit. With failed, what is printed before that line is the failed tasks' log
 #   or, for a build with no failed task, its result and its errors. With failed, the summary also
@@ -133,6 +135,7 @@ feedback=$(printf '%s' "$threads" | jq -r --arg since "$since" --arg creator "$c
               and ((.author.id // "") | id) != $creator
               and (.publishedDate | second) >= $since)
           | {date: .publishedDate, who: .author.displayName, text: .content,
+             thread: $thread.id, comment: .id,
              file: $thread.threadContext.filePath,
              line: ($thread.threadContext.rightFileStart.line // $thread.threadContext.leftFileStart.line)}),
          (select(value("CodeReviewThreadType") == "VoteUpdate"
@@ -142,9 +145,10 @@ feedback=$(printf '%s' "$threads" | jq -r --arg since "$since" --arg creator "$c
           | {date: .publishedDate,
              who: (value("CodeReviewVotedByDisplayName") // .comments[0].author.displayName),
              text: (if value("CodeReviewVoteResult") == "-5" then "voted: waiting for author" else "voted: rejected" end),
-             file: null, line: null}))]
+             thread: null, comment: null, file: null, line: null}))]
   | sort_by([(.date | second), .date])[]
-  | "=== \(.who // "someone")\(if .file then ", \(.file)\(if .line then ":\(.line)" else "" end)" else "" end), \(.date)\n\(.text // "")"') ||
+  | "=== \(.who // "someone")\(if .file then ", \(.file)\(if .line then ":\(.line)" else "" end)" else "" end), \(.date)\(
+      if (.thread | type) == "number" and (.comment | type) == "number" then "\nReply-To: \(.thread)/\(.comment)" else "" end)\n\(.text // "")"') ||
   fail "cannot read the comments of pull request $pr."
 if [ -n "$feedback" ]; then
   printf '%s\n' "$feedback"
