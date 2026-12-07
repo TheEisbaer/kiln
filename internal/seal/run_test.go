@@ -286,7 +286,7 @@ func TestRun(t *testing.T) {
 
 	t.Run("the run image has the pinned Claude Code", func(t *testing.T) {
 		createRun(t, Run{ID: runID("version"), Image: runImage, Proxy: proxy.Name, Command: []string{"claude", "--version"}})
-		if out, _ := startAndWait(t, runID("version")); strings.TrimSpace(out) != "2.1.326 (Claude Code)" {
+		if out, _ := startAndWait(t, runID("version")); strings.TrimSpace(out) != "2.1.332 (Claude Code)" {
 			t.Errorf("claude --version printed %q", out)
 		}
 	})

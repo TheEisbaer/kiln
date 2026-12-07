@@ -15,12 +15,12 @@ FROM ${TOOLCHAIN}
 ARG TARGETARCH
 RUN set -eu; \
     case "${TARGETARCH:-}" in \
-        arm64) platform=linux-arm64 sum=98d56f6ffe53469767a74864a38eaf359d62ef557a8de1b1ad524d61a66ec119 ;; \
-        amd64) platform=linux-x64 sum=b6b3647d981130dc44fc670846ae97b6cde531ffb667cf9c4d17cfcafb38cb37 ;; \
+        arm64) platform=linux-arm64 sum=50c305fcb8912851ce774429131d94ed6f84edbe3d8d0ed7a59dade5d893acc0 ;; \
+        amd64) platform=linux-x64 sum=a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026 ;; \
         *) echo "no Claude Code pinned for the architecture '${TARGETARCH:-}'" >&2; exit 1 ;; \
     esac; \
     curl --fail --silent --show-error --location --output /tmp/claude \
-        "https://downloads.claude.ai/claude-code-releases/2.1.326/$platform/claude"; \
+        "https://downloads.claude.ai/claude-code-releases/2.1.332/$platform/claude"; \
     echo "$sum  /tmp/claude" | sha256sum --check --strict -; \
     install --owner root --group root --mode 0755 /tmp/claude /usr/local/bin/claude; \
     rm /tmp/claude

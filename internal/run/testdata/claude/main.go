@@ -23,10 +23,10 @@
 // kiln-case-<name>, by which the test tells its runs apart. So that a request
 // the test did not expect explains itself, the line also has the time, the
 // client's address, Claude Code's session and the retry count of its SDK
-// (headers X-Claude-Code-Session-Id and X-Stainless-Retry-Count, read from a
-// request of 2.1.326), and the shape of the body. After the answer it writes a
-// second line, of the kind "answered", with how long the answer took and
-// whether writing it failed.
+// (headers X-Claude-Code-Session-Id and X-Stainless-Retry-Count, read from
+// requests of 2.1.326 and 2.1.332), and the shape of the body. After the
+// answer it writes a second line, of the kind "answered", with how long the
+// answer took and whether writing it failed.
 package main
 
 import (
