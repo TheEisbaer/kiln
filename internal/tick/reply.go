@@ -26,7 +26,7 @@ import (
 // the tokens of the feedback it kept. Each reply is an entry of the rule, so a
 // repeat after a restart knows what was answered (ADR 0035); a reply posted
 // and not yet recorded when the core was killed is posted again only if the
-// command does not find it, by trailerStart, under the comment.
+// command does not find it, by its whole trailer, under the comment.
 //
 // What the core knows of the repliers is in memory only, a guard and a pace,
 // as for the checks.
