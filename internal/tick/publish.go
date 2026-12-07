@@ -583,7 +583,7 @@ func (c *core) publish(ctx context.Context, repo settings.Repo, id int64) error 
 		return err
 	}
 	if len(conflicts) > 0 {
-		if err := c.mergeMain(ctx, repo, id, tip, main); err != nil {
+		if _, _, err := c.mergeMain(ctx, repo, id, tip, main, mergeMessage(id), "", nil); err != nil {
 			return err
 		}
 		return c.toImplement(card, conflicts)
@@ -748,30 +748,51 @@ func mergeMessage(card int64) string {
 	return fmt.Sprintf("Merge main into %s\n\nKiln-Card: %d\n", branchOf(card), card)
 }
 
-// mergeMain merges main into a card's branch whose change collides with it,
-// as one commit with the branch's tip and main as its parents and the merge's
+// behindMessage is the message of Kiln's merge of main into a card's branch
+// that was behind main before an implement run: the trailer Kiln-Merge tells
+// it from the publisher's merge (behindMerge).
+func behindMessage(card int64) string {
+	return mergeMessage(card) + "Kiln-Merge: behind\n"
+}
+
+// mergeMain merges main into a card's branch, with the message, as one commit with the branch's tip and main as its parents and the merge's
 // tree, conflict markers included, and moves the branch to it, guarded by
 // its tip, all in the copy of the card's repo. The implement run that follows
-// starts there (told).
-func (c *core) mergeMain(ctx context.Context, r settings.Repo, card int64, tip, main string) error {
+// starts there (told). A point, when given, is where a test may stop the core
+// between the commit and the move. Accept, when given, is asked first with
+// the merge's tree and the files that collide, and a merge it does not accept
+// is not made. It returns the merge, or "" when it was not accepted, and the
+// files that collide.
+func (c *core) mergeMain(ctx context.Context, r settings.Repo, card int64, tip, main, message, point string,
+	accept func(tree string, files []string) (bool, error)) (string, []string, error) {
 	repo := r.Copy
 	// Merged by the refs, so that the conflict markers name them, and only
 	// while the refs are where they were read.
-	tree, _, err := mergeTree(ctx, repo, "refs/heads/"+branchOf(card), "refs/heads/main")
+	tree, files, err := mergeTree(ctx, repo, "refs/heads/"+branchOf(card), "refs/heads/main")
 	if err != nil {
-		return err
+		return "", nil, err
 	}
 	for ref, want := range map[string]string{"refs/heads/" + branchOf(card): tip, "refs/heads/main": main} {
 		if at, err := gitLine(ctx, repo, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}"); err != nil || at != want {
-			return fmt.Errorf("%s moved while main was merged into the card's branch: %v", ref, err)
+			return "", nil, fmt.Errorf("%s moved while main was merged into the card's branch: %v", ref, err)
 		}
 	}
-	merge, err := commitTree(ctx, repo, tree, mergeMessage(card), []string{tip, main}, []string{tip, main})
-	if err != nil {
-		return err
+	if accept != nil {
+		if ok, err := accept(tree, files); err != nil || !ok {
+			return "", files, err
+		}
 	}
-	_, err = gitLine(ctx, repo, "update-ref", "--no-deref", "refs/heads/"+branchOf(card), merge, tip)
-	return err
+	merge, err := commitTree(ctx, repo, tree, message, []string{tip, main}, []string{tip, main})
+	if err != nil {
+		return "", nil, err
+	}
+	if point != "" {
+		at(point)
+	}
+	if _, err = gitLine(ctx, repo, "update-ref", "--no-deref", "refs/heads/"+branchOf(card), merge, tip); err != nil {
+		return "", nil, err
+	}
+	return merge, files, nil
 }
 
 // The conflict markers of Kiln's merge of main into a card's branch, by

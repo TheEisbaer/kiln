@@ -1216,6 +1216,11 @@ func (c *core) card(ctx context.Context, id int64, mayStart bool) (*follower, er
 		if held != "" {
 			return nil, c.hold(card, held)
 		}
+		if card.Stage == store.Implement {
+			if commit, err = c.mergeBehind(ctx, repo, card, commit); err != nil {
+				return nil, err
+			}
+		}
 		// A repo with a toolchain starts no run until its run image is built
 		// from what it is built from now, and its cache, if it has one, is
 		// filled; the card waits for a run as it is (toolchain.go).
@@ -1428,6 +1433,13 @@ func (c *core) carry(ctx context.Context, f *follower) error {
 	}
 	if f.card.Stage == store.Review && d.ending == store.Finished && d.doc != nil && verdictLine(d.doc.Text) == goesBack {
 		rule = sentBackRule(f.card.SendBacks)
+	}
+	if f.card.Stage == store.Implement {
+		suffix, err := c.behindSuffix(ctx, f.card, row.Commit)
+		if err != nil {
+			return fmt.Errorf("the end of run %s: %w; it is read again on the next tick", row.ID, err)
+		}
+		d.reason += suffix
 	}
 	if d.ending == store.Failed {
 		first, retrying, err := c.store.Retrying(id)
@@ -2145,7 +2157,7 @@ const mainMovedHeading = "## What changed in main"
 // card's branch is told: which files collide, fenced, since the names are the
 // repo's, and what it has to do with them.
 func mainMoved(card int64, files []string) string {
-	return "While the card waited for the Git host, main moved, and the change no longer applied to it. These files still collide:\n\n" +
+	return "Main moved since the card's branch left it, and Kiln merged main into the branch, where the change no longer applied cleanly. These files still collide:\n\n" +
 		fenced(strings.Join(files, "\n"), "text") + "\n" +
 		"You start from the card's branch, into which Kiln merged main as it was then. Every other file is merged already. " +
 		"Each file above holds both versions where they collide, between conflict markers: the branch's after " +
