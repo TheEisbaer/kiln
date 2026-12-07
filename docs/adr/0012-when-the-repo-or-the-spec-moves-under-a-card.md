@@ -6,7 +6,7 @@ status: accepted
 
 The target repo keeps changing while a card is in progress. Kiln reacts only when something is actually wrong, and uses the stages it already has instead of separate machinery. Keeping every branch current all the time is machinery of its own, and it still ends in conflicts that need the developer.
 
-1. **Merely behind: nothing.** A pull request that can still merge is left alone.
+1. **Merely behind: nothing while the pull request waits at the Git host.** A card back in implement for another reason first has main merged into its branch (docs/settled.md, ADR 0012).
 2. **Cannot merge: back to implement.** When the Git host reports a conflict or a failed required check, the card returns to implement exactly as if review had sent it back, and review runs again. No intervention.
 3. **The spec cannot be built as written: back to spec.** Implement or review can return a card to spec, whatever the cause (the repo moved, or the spec was wrong). The agent raises it with a reason; the developer decides at approval. This is an unplanned intervention and is counted.
 4. **No coordination between cards in progress.** Kiln does not predict or prevent overlaps between branches.
