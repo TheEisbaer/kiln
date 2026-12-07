@@ -16,7 +16,11 @@
 #   before that line is the feedback, oldest first.
 # - Otherwise the check: the pull request's blocking build policies (build validation), each for
 #   the published commit. With failed, what is printed before that line is the failed tasks' log
-#   or, for a build with no failed task, its result and its errors.
+#   or, for a build with no failed task, its result and its errors. With failed, the summary also
+#   ends with the error issues of the build's other records (tasks that did not fail, jobs,
+#   stages), each message cut to 4,000 characters and all of them to 10,000 bytes, a repeat of a
+#   failed task's error or of a line already printed left out: the core keeps only the end of the
+#   output, 16 KiB, so these come last and bounded.
 #   Optional builds, reviewers and work item links are not the check.
 #
 # It needs az with the azure-devops extension, signed in, git and jq. The contract
@@ -173,6 +177,7 @@ fi
 # and its log without the timestamps; a build with no failed task has its errors instead. The
 # core keeps only the end, so the summary comes last again.
 summary=""
+others=""
 for build in $failed; do
   case "$build" in *[!0-9]*) fail "Azure DevOps gave no build number." ;; esac
   info=$(az pipelines build show --organization "$orgurl" --project "$project_id" --id "$build" -o json) ||
@@ -201,6 +206,23 @@ for build in $failed; do
 - build $build ($pipeline): $state, no task failed"
     continue
   fi
+  # The error issues of the build's other records, as JSON strings one per line, not repeating a
+  # failed task's error or a message already taken for this build.
+  extra=$(printf '%s' "$timeline" | jq -c --arg head "build $build ($pipeline)" '
+    def line: tostring | gsub("[\\r\\n\\t]"; " ");
+    def failedtask: .type == "Task" and .result == "failed";
+    [(.records // [])[] | select(failedtask) | .issues[]? | select(.type == "error") | .message] as $failed
+    | reduce ((.records // [])[] | select(failedtask | not) | . as $r | .issues[]? | select(.type == "error")
+        | {r: $r, m: (.message // "" | tostring)}) as $i
+        ({seen: $failed, out: []};
+          if (.seen as $s | $i.m | IN($s[])) then .
+          else .seen += [$i.m]
+            | .out += ["- \($head), \($i.r.type // "record" | line) \($i.r.name // "" | line): \($i.m | .[0:4000] | gsub("\r\n?"; "\n") | gsub("\n"; "\n  "))"]
+          end)
+    | .out[]') ||
+    fail "cannot read the timeline of build $build."
+  [ -z "$extra" ] || others="$others$extra
+"
   for row in $(printf '%s' "$records" | jq -r '.[] | @base64'); do
     task=$(printf '%s' "$row" | base64 -d)
     name=$(printf '%s' "$task" | jq -r .name)
@@ -217,5 +239,18 @@ for build in $failed; do
 - build $build ($pipeline), $name: $(printf '%s' "$task" | jq -r '.issues | join(" | ") | .[0:500]')"
   done
 done
+# The other records' errors come last, first ones kept while they fit in 10,000 bytes.
+if [ -n "$others" ]; then
+  more=$(printf '%s' "$others" | jq -rs '
+    reduce .[] as $e ({used: 0, out: [], dropped: 0};
+      if .dropped == 0 and .used + ($e | utf8bytelength) + 1 <= 10000
+      then .used += ($e | utf8bytelength) + 1 | .out += [$e]
+      else .dropped += 1 end)
+    | (.out + (if .dropped > 0 then ["- \(.dropped) more error issue\(if .dropped == 1 then "" else "s" end) of other records, not shown"] else [] end))
+    | join("\n")') ||
+    fail "cannot read the timeline of a build."
+  summary="$summary
+$more"
+fi
 echo "=== what failed:$summary"
 echo failed
