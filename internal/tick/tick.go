@@ -1903,6 +1903,12 @@ func (c *core) told(ctx context.Context, repo settings.Repo, row store.RunRow, c
 			config = []string{configHeading, configPart(card.Stage, changes)}
 		}
 	}
+	// A run whose repo has a cache is told of it right after the configuration
+	// part. It is decided from the settings, not from the mount, so an
+	// instruction written again for a run in flight reads the same.
+	if repo.Toolchain != nil && repo.Toolchain.Cache != nil {
+		config = append(config, cacheHeading, cachePart(repo.Toolchain.Cache.Path))
+	}
 	// A spec run is told the developer's note through withNote; an implement
 	// run and a review run are told it among the corrections.
 	withNote := func(parts []string, note string) []string {
@@ -1962,6 +1968,15 @@ func (c *core) told(ctx context.Context, repo settings.Repo, row store.RunRow, c
 		if len(made) > 0 {
 			parts = append(parts, proposalsHeading, proposalsPart(made))
 		}
+		// The newest report is the implement run's account only when no
+		// implement run has ended since without one.
+		newest, err := c.store.Newest(card.ID, store.KindSpec, store.KindReport, store.KindReview)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return "", "", err
+		}
+		if err == nil && newest.Kind == store.KindReport {
+			parts = append(parts, reportHeading, fenced(newest.Text, "markdown"))
+		}
 	}
 	if card.Stage == store.Implement {
 		last, err := c.store.Newest(card.ID, store.KindSpec, store.KindReview)
@@ -2013,6 +2028,28 @@ func (c *core) told(ctx context.Context, repo settings.Repo, row store.RunRow, c
 	}
 	parts = append(parts, config...)
 	return told(append(parts, "## The change", fenced(diff, "diff"))), "", nil
+}
+
+// reportHeading begins the part that tells a review run the implement report.
+const reportHeading = "## The implement report"
+
+// cacheHeading begins the part on the repo's package cache.
+const cacheHeading = "## The repo's package cache"
+
+// cachePart tells a run where the repo's package cache is and how to use it.
+// The path needs no escaping: seal.CheckCachePath lets through only letters,
+// digits, ".", "_", "-" and "/".
+func cachePart(path string) string {
+	return "The repo's package cache is mounted read-only at `" + path + "`. Kiln filled it from main before this run started, " +
+		"with the repo's own cache command, so a package that only the card's branch adds is not in it. " +
+		"The repo's toolchain may point its package managers at it through the environment: `env` and a look under `" + path + "` show how. " +
+		"Install the repo's packages from it without the network, with each package manager's offline mode " +
+		"(for example npm's `--offline` with its cache under `" + path + "`), so that the checks the repo names can run. " +
+		"A tool that writes beside its cache while it installs, its logs for example, fails on a read-only one: " +
+		"point those writes to a directory under /tmp. " +
+		"Install into /tmp, for example into a copy of /work there; whatever an install puts into /work, " +
+		"remove it again before you end, since /work holds only the change. " +
+		"When an install from the cache fails, say what you ran and the exact error it printed."
 }
 
 // configHeading begins the part of a laid-over run (ADR 0025, rule 2).

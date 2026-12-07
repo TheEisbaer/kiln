@@ -977,7 +977,7 @@ func TestStageInputs(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := string(readFile(t, in.Instruction))
-		want := []string{"## The card", "## The approved spec", "## The developer's note on the spec", correctionsHeading, "## The change"}
+		want := []string{"## The card", "## The approved spec", "## The developer's note on the spec", correctionsHeading, "## The implement report", "## The change"}
 		if h := toldParts(t, got, instructions.Review); !reflect.DeepEqual(h, want) {
 			t.Errorf("the headings are %q, want %q", h, want)
 		}
@@ -1069,14 +1069,14 @@ func TestStageInputs(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := string(readFile(t, in.Instruction))
-		want := []string{"## The card", "## The approved spec", proposalsHeading, "## The change"}
+		want := []string{"## The card", "## The approved spec", proposalsHeading, "## The implement report", "## The change"}
 		if h := toldParts(t, got, instructions.Review); !reflect.DeepEqual(h, want) {
 			t.Errorf("the headings are %q, want %q", h, want)
 		}
 		wantPart := proposalsHeading + "\n\n" + proposalsIntro + "\n\n" +
 			"### Proposal 1 of 3: dismissed, with the developer's note\n\n```markdown\nProposal: A title\na.go:1 fails.\n```\n\nNot a bug: the caller checks it.\n\n" +
 			"### Proposal 2 of 3: open\n\n```markdown\nProposal: B title\nb.go:2 fails.\n```\n\n" +
-			"### Proposal 3 of 3: made into card #2\n\n```markdown\nProposal: C title\nc.go:3 fails.\n```\n\n## The change"
+			"### Proposal 3 of 3: made into card #2\n\n```markdown\nProposal: C title\nc.go:3 fails.\n```\n\n## The implement report"
 		if !strings.Contains(got, wantPart) {
 			t.Errorf("the review run is not told the proposals as it should, want:\n%s\n\nin:\n%s", wantPart, got)
 		}
@@ -1092,11 +1092,11 @@ func TestStageInputs(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := string(readFile(t, in.Instruction))
-		want := []string{"## The card", "## The approved spec", "## The developer's note on the spec", "## The change"}
+		want := []string{"## The card", "## The approved spec", "## The developer's note on the spec", "## The implement report", "## The change"}
 		if h := toldParts(t, got, instructions.Review); !reflect.DeepEqual(h, want) {
 			t.Errorf("the headings are %q, want %q", h, want)
 		}
-		if !strings.Contains(got, specNoteHead+noteSentence+"Judge the change against the spec as the note corrects it.\n\nWrite no card number.\n\n## The change") {
+		if !strings.Contains(got, specNoteHead+noteSentence+"Judge the change against the spec as the note corrects it.\n\nWrite no card number.\n\n## The implement report") {
 			t.Errorf("the review run is not told the note as it should:\n%s", got)
 		}
 	})
@@ -1171,7 +1171,7 @@ func TestStageInputs(t *testing.T) {
 		}
 		got := string(readFile(t, in.Instruction))
 		diff := gitIn(t, c.Repo, "diff", main, tip) + "\n"
-		want := instructions.Review + "## The card\n\nThe card's text.\n\n## The approved spec\n\n" + fenced("# The spec\n", "markdown") + "\n## The change\n\n" +
+		want := instructions.Review + "## The card\n\nThe card's text.\n\n## The approved spec\n\n" + fenced("# The spec\n", "markdown") + "\n## The implement report\n\n" + fenced("# Report\n", "markdown") + "\n## The change\n\n" +
 			"`````diff\n" + diff + "`````\n"
 		if got != want {
 			t.Errorf("the review run is told\n%s\nwant\n%s", got, want)
@@ -1181,6 +1181,35 @@ func TestStageInputs(t *testing.T) {
 		}
 		if !in.SkipSave || in.Hosts != nil || in.Model != "claude-opus-5-6" || in.Effort != "high" || in.Commit != tip || in.Document != "review" {
 			t.Errorf("the review run's inputs are %+v", in)
+		}
+	})
+
+	t.Run("review, told the implement report", func(t *testing.T) {
+		c, main := stagedCore(t)
+		approve(c, "")
+		const report = "# Report\n\nRan go test: ok.\n"
+		endRun(t, c, store.Implement, reviewWaits, &store.Doc{Kind: store.KindReport, Text: report})
+		tip := commitOnBranch(t, c.Repo, main, map[string]string{"NOTES.md": "# Notes\nA line.\n"})
+		in, _, err := c.inputs(ctx, newRow(c, tip), card(c), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(readFile(t, in.Instruction)); !strings.Contains(got, reportHeading+"\n\n"+fenced(report, "markdown")+"\n## The change") {
+			t.Errorf("the review run is not told the report:\n%s", got)
+		}
+		// A send-back, and an implement run that ends with no report: the
+		// newest document is the review, so no stale report is told.
+		endRun(t, c, store.Review, reviewNeedsYou, &store.Doc{Kind: store.KindReview, Text: "Verdict: goes back\n"})
+		if _, err := c.store.Decide(1, store.SendBack, ""); err != nil {
+			t.Fatal(err)
+		}
+		endRun(t, c, store.Implement, reviewWaits)
+		in, _, err = c.inputs(ctx, newRow(c, tip), card(c), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(readFile(t, in.Instruction)); strings.Contains(got, reportHeading) {
+			t.Errorf("the review run is told a stale report:\n%s", got)
 		}
 	})
 

@@ -761,7 +761,7 @@ func TestTick(t *testing.T) {
 		review := string(readFile(t, c.instructionOf(3)))
 		diff := gitIn(t, c.repo, "diff", c.commit, tip) + "\n"
 		if want := instructions.Review + "## The card\n\n" + c.text + "\n\n## The approved spec\n\n" + fenced(spec, "markdown") +
-			"\n## The change\n\n```diff\n" + diff + "```\n"; review != want {
+			"\n## The implement report\n\n" + fenced("# Report kiln-case-loop\n\nAppended a line to NOTES.md.\n", "markdown") + "\n## The change\n\n```diff\n" + diff + "```\n"; review != want {
 			t.Errorf("the review run was told\n%s\nwant\n%s", review, want)
 		}
 		if !strings.Contains(diff, "+A line from the implement run.") {

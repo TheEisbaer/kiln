@@ -78,6 +78,12 @@ func TestCacheDue(t *testing.T) {
 		}
 		if i == 0 {
 			b.e.waitStarted(t, group(k), group(w))
+			if told := string(readFile(t, b.e.inputs[w].Instruction)); !strings.Contains(told, cacheHeading) || !strings.Contains(told, "`/opt/cache`") {
+				t.Errorf("work's instruction does not hold the cache part:\n%s", told)
+			}
+			if told := string(readFile(t, b.e.inputs[k].Instruction)); strings.Contains(told, cacheHeading) {
+				t.Errorf("Kiln's own instruction holds the cache part:\n%s", told)
+			}
 			b.waitImage(t, k, "kiln-run")
 			if got := b.cacheOf(k); got != nil {
 				t.Errorf("Kiln's own run mounts %+v, want none", got)
