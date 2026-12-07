@@ -48,8 +48,8 @@ const replyRefused = 3
 // maxReply is the longest reply the core posts, in bytes.
 const maxReply = 1500
 
-// trailerStart begins the trailer that ends every reply, by which a reply
-// command recognises the replies it posted (README).
+// trailerStart begins the trailer that ends every reply. A reply command
+// recognises its own replies by the whole trailer (README).
 const trailerStart = "_Posted by Kiln, the developer's coding agent,"
 
 // trailer is the line that ends a reply posted after the update in the
