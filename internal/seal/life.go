@@ -26,6 +26,9 @@ const (
 	// Where a laid-over run gets the card's own Claude Code configuration
 	// (ADR 0025).
 	cardConfigDir = "kiln/card-config"
+	// Where a resumed run gets the earlier run's session (ADR 0053): the
+	// run's user's Claude Code directory, whose projects/ holds the session.
+	sessionDir = "home/kiln/.claude"
 )
 
 // runUID is the run's user and group, kiln in the run image (ADR 0039).
@@ -69,14 +72,19 @@ func existingRun(ctx context.Context, id string) (*foundContainer, error) {
 // before anything is copied. cardConfig, when it is not nil, is a tar of the
 // same kind, the card's own Claude Code configuration of a laid-over run: it
 // goes under kiln/card-config/, checked and owned the same way, and that
-// directory is written even when the tar is empty. The instruction goes to
-// kiln/instruction.md, mode 0644. A base that is not nil, a pack of the trees that the run's baseline
+// directory is written even when the tar is empty. session, when it is not
+// nil, is the tar of an earlier run's sessions, its session.tar of
+// projects/…, which a resumed run resumes from (ADR 0053): it goes under
+// home/kiln/.claude/, checked and owned the same way, and every entry of it is
+// dated at the placing, not the tar's time, since Claude Code deletes
+// transcripts older than its cleanupPeriodDays after a session starts. The
+// instruction goes to kiln/instruction.md, mode 0644. A base that is not nil, a pack of the trees that the run's baseline
 // commits are made of, goes to kiln/base.pack, mode 0644, likewise.
 //
 // Everything is copied with one `docker cp --archive`, so nothing else can be
 // placed. It can be repeated on a container that has not started: the same
 // files are written again.
-func PlaceRun(ctx context.Context, id string, files, cardConfig io.Reader, instruction, base []byte) error {
+func PlaceRun(ctx context.Context, id string, files, cardConfig, session io.Reader, instruction, base []byte) error {
 	c, err := existingRun(ctx, id)
 	if err != nil {
 		return err
@@ -84,7 +92,7 @@ func PlaceRun(ctx context.Context, id string, files, cardConfig io.Reader, instr
 	if c.state != "created" {
 		return fmt.Errorf("the container %s has started (it is %s); nothing is placed in it", runName(id), c.state)
 	}
-	archive, err := placing(files, cardConfig, instruction, base)
+	archive, err := placing(files, cardConfig, session, instruction, base)
 	if err != nil {
 		return err
 	}
@@ -93,14 +101,19 @@ func PlaceRun(ctx context.Context, id string, files, cardConfig io.Reader, instr
 }
 
 // placing reads the caller's tars and returns the tar that PlaceRun copies.
-func placing(files, cardConfig io.Reader, instruction, base []byte) ([]byte, error) {
+func placing(files, cardConfig, session io.Reader, instruction, base []byte) ([]byte, error) {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
-	if err := placeUnder(tw, workDir, files); err != nil {
+	if err := placeUnder(tw, workDir, files, time.Time{}); err != nil {
 		return nil, err
 	}
 	if cardConfig != nil {
-		if err := placeUnder(tw, cardConfigDir, cardConfig); err != nil {
+		if err := placeUnder(tw, cardConfigDir, cardConfig, time.Time{}); err != nil {
+			return nil, err
+		}
+	}
+	if session != nil {
+		if err := placeUnder(tw, sessionDir, session, time.Now()); err != nil {
 			return nil, err
 		}
 	}
@@ -149,11 +162,15 @@ func placeHeader(tw *tar.Writer, name string, typ byte, mode int64, size int64, 
 
 // placeUnder writes the entries of the caller's tar files under the
 // directory dir0 of the run, with that directory first and a directory entry for every
-// parent, as PlaceRun says.
-func placeUnder(tw *tar.Writer, dir0 string, files io.Reader) error {
+// parent, as PlaceRun says. With at not zero, every entry it writes is dated
+// at, and otherwise as the caller's tar has it.
+func placeUnder(tw *tar.Writer, dir0 string, files io.Reader, at time.Time) error {
 	written := map[string]byte{} // a path under dir0, "" for dir0 itself, by type
 
 	header := func(name string, typ byte, mode int64, size int64, link string, mtime time.Time) error {
+		if !at.IsZero() {
+			mtime = at
+		}
 		return placeHeader(tw, name, typ, mode, size, link, mtime)
 	}
 	dir := func(p string, mode int64, mtime time.Time) error {

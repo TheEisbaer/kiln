@@ -32,7 +32,7 @@ func TestPlacingCardConfig(t *testing.T) {
 	work := tarOf(t, file("CLAUDE.md", 0o644, "main's\n"))
 	own := tarOf(t, file("CLAUDE.md", 0o644, "the card's\n"), file(".claude/hooks/check.sh", 0o755, "exit 0\n"))
 
-	archive, err := placing(bytes.NewReader(work), bytes.NewReader(own), []byte("i\n"), nil)
+	archive, err := placing(bytes.NewReader(work), bytes.NewReader(own), nil, []byte("i\n"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,14 +53,14 @@ func TestPlacingCardConfig(t *testing.T) {
 	}
 
 	// An empty tar still gives the directory, and none gives nothing.
-	archive, err = placing(bytes.NewReader(work), bytes.NewReader(tarOf(t)), []byte("i\n"), nil)
+	archive, err = placing(bytes.NewReader(work), bytes.NewReader(tarOf(t)), nil, []byte("i\n"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := names(t, archive)["kiln/card-config/"]; !ok {
 		t.Error("an empty card configuration gives no kiln/card-config/")
 	}
-	archive, err = placing(bytes.NewReader(work), nil, []byte("i\n"), nil)
+	archive, err = placing(bytes.NewReader(work), nil, nil, []byte("i\n"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,12 +73,12 @@ func TestPlacingCardConfig(t *testing.T) {
 	// Its names are judged as those of /work are.
 	for _, bad := range []tarEntry{file("../escape", 0o644, "x"), file("/abs", 0o644, "x"),
 		{hdr: tar.Header{Typeflag: tar.TypeFifo, Name: "fifo"}}} {
-		if _, err := placing(bytes.NewReader(work), bytes.NewReader(tarOf(t, bad)), []byte("i\n"), nil); err == nil {
+		if _, err := placing(bytes.NewReader(work), bytes.NewReader(tarOf(t, bad)), nil, []byte("i\n"), nil); err == nil {
 			t.Errorf("the card configuration's %q is placed", bad.hdr.Name)
 		}
 	}
 	// A name given twice in the card's configuration is refused.
-	if _, err := placing(bytes.NewReader(work), bytes.NewReader(tarOf(t, file("CLAUDE.md", 0o644, "x"), file("CLAUDE.md", 0o644, "y"))), []byte("i\n"), nil); err == nil {
+	if _, err := placing(bytes.NewReader(work), bytes.NewReader(tarOf(t, file("CLAUDE.md", 0o644, "x"), file("CLAUDE.md", 0o644, "y"))), nil, []byte("i\n"), nil); err == nil {
 		t.Error("a name given twice in the card configuration is placed")
 	}
 }
@@ -142,7 +142,7 @@ func testConfigSave(t *testing.T, f fixture) {
 
 	id := f.runID("cfgsave")
 	createRun(t, Run{ID: id, Image: f.runImage, Proxy: f.proxy.Name, Command: []string{"sh", "-c", configSaveRunScript}})
-	if err := PlaceRun(t.Context(), id, bytes.NewReader(tarOf(t, work...)), bytes.NewReader(tarOf(t, own...)), []byte("save\n"), nil); err != nil {
+	if err := PlaceRun(t.Context(), id, bytes.NewReader(tarOf(t, work...)), bytes.NewReader(tarOf(t, own...)), nil, []byte("save\n"), nil); err != nil {
 		t.Fatal(err)
 	}
 	startAndWait(t, id)

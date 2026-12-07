@@ -53,6 +53,9 @@ type RecordInputs struct {
 	Effort            string `json:"effort"` // as given: Claude Code's output does not show it
 	Image             string `json:"image"`
 	Proxy             string `json:"proxy"`
+	// Resume is the session the run resumed, from its container's labels;
+	// left out for a fresh run. matches does not compare it.
+	Resume *Resume `json:"resume,omitempty"`
 }
 
 // Ending is how the run's container ended.

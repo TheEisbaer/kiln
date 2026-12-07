@@ -471,6 +471,10 @@ func TestSteps(t *testing.T) {
 			t.Parallel()
 			testLaidOver(t, f)
 		})
+		t.Run("resumed", func(t *testing.T) {
+			t.Parallel()
+			testResumed(t, f)
+		})
 	})
 
 	// The baseline only reads the instance's copy: it holds main and the cases'
