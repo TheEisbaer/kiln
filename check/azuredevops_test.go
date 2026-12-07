@@ -445,7 +445,8 @@ func TestAzureDevOpsCheckResult(t *testing.T) {
 		e.answerJSON("policy-17", []any{build("rejected", adoCommit, true, "Build")})
 		e.answerJSON("build-101", obj{"definition": obj{"name": "PR build"}, "result": "failed"})
 		e.answerJSON("timeline-101", obj{"records": []any{
-			obj{"type": "Task", "result": "succeeded", "name": "Build", "log": obj{"id": 6}},
+			obj{"type": "Task", "result": "succeeded", "name": "Build", "log": obj{"id": 6},
+				"issues": []any{obj{"type": "warning", "message": "deprecated"}}},
 			obj{"type": "Task", "result": "failed", "name": "Run tests", "log": obj{"id": 7},
 				"issues": []any{obj{"type": "warning", "message": "slow"}, obj{"type": "error", "message": "3 tests failed"}}},
 		}})
@@ -453,6 +454,59 @@ func TestAzureDevOpsCheckResult(t *testing.T) {
 			"2026-11-26T10:00:00.1234567Z Running tests", "2026-11-26T10:00:01.0000000Z FAIL: TestX"}})
 		expect(t, e.check(), 0, "=== build 101 (PR build), failed task: Run tests\nRunning tests\nFAIL: TestX\n"+
 			"=== what failed:\n- build 101 (PR build), Run tests: 3 tests failed\nfailed\n")
+	})
+
+	t.Run("failed with another record's errors", func(t *testing.T) {
+		const compiler = "web-app/lint failed\r\nsrc/a.ts(3,7): error TS2741: Property 'warnings' is missing\n\tin type 'X'"
+		run := func(records []any) (*ado, result) {
+			e := checkWorld(t)
+			e.answerJSON("policy-17", []any{build("rejected", adoCommit, true, "Build")})
+			e.answerJSON("build-101", obj{"definition": obj{"name": "PR build"}, "result": "failed"})
+			e.answerJSON("timeline-101", obj{"records": records})
+			e.answerJSON("logs-101-7", obj{"count": 1, "value": []any{"2026-11-26T10:00:00.1234567Z Running"}})
+			return e, e.check()
+		}
+		failedTask := obj{"type": "Task", "result": "failed", "name": "Run nx", "log": obj{"id": 7},
+			"issues": []any{obj{"type": "error", "message": "Bash exited with code '1'."}}}
+		e, r := run([]any{
+			failedTask,
+			obj{"type": "Task", "result": "succeeded", "name": "Collect errors", "issues": []any{
+				obj{"type": "warning", "message": "slow"}, obj{"type": "error", "message": compiler}}},
+			obj{"type": "Job", "result": "failed", "name": "Linux",
+				"issues": []any{obj{"type": "error", "message": "Bash exited with code '1'."}}},
+			obj{"type": "Task", "result": "skipped", "name": "Deploy",
+				"issues": []any{obj{"type": "error", "message": compiler}}},
+		})
+		expect(t, r, 0, "=== build 101 (PR build), failed task: Run nx\nRunning\n"+
+			"=== what failed:\n- build 101 (PR build), Run nx: Bash exited with code '1'.\n"+
+			"- build 101 (PR build), Task Collect errors: web-app/lint failed\n"+
+			"  src/a.ts(3,7): error TS2741: Property 'warnings' is missing\n  \tin type 'X'\nfailed\n")
+		e2, _ := run([]any{failedTask})
+		if got, want := len(e.calls()), len(e2.calls()); got != want {
+			t.Errorf("%d az calls, want %d", got, want)
+		}
+	})
+
+	t.Run("other records' errors are bounded", func(t *testing.T) {
+		e := checkWorld(t)
+		e.answerJSON("policy-17", []any{build("rejected", adoCommit, true, "Build")})
+		e.answerJSON("build-101", obj{"definition": obj{"name": "PR build"}, "result": "failed"})
+		records := []any{obj{"type": "Task", "result": "failed", "name": "Run nx"}}
+		for i, c := range "abc" {
+			records = append(records, obj{"type": "Task", "result": "succeeded", "name": fmt.Sprintf("T%d", i),
+				"issues": []any{obj{"type": "error", "message": strings.Repeat(string(c), 4500)}}})
+		}
+		e.answerJSON("timeline-101", obj{"records": records})
+		r := e.check()
+		want := "=== build 101 (PR build), failed task: Run nx\n=== what failed:\n- build 101 (PR build), Run nx: \n"
+		for i, c := range "ab" {
+			want += fmt.Sprintf("- build 101 (PR build), Task T%d: %s\n", i, strings.Repeat(string(c), 4000))
+		}
+		want += "- 1 more error issue of other records, not shown\nfailed\n"
+		expect(t, r, 0, want)
+		if n := len(r.stdout) - strings.Index(r.stdout, "=== what failed:"); n > 16384 {
+			t.Errorf("the summary is %d bytes", n)
+		}
 	})
 
 	t.Run("failed with no failed task", func(t *testing.T) {
