@@ -125,6 +125,13 @@ func TestPageCheckFailed(t *testing.T) {
 	}
 }
 
+func TestPageBuildsExpired(t *testing.T) {
+	f := newFixture(t)
+	if w := f.do(t, "GET", "/", ""); !strings.Contains(w.Body.String(), `const BUILDS_EXPIRED = "`+store.ExpiredReason+`";`) {
+		t.Errorf("the page does not split the reason of expired builds by %q", store.ExpiredReason)
+	}
+}
+
 func TestBoard(t *testing.T) {
 	f := newFixture(t)
 	if b := decode[boardJSON](t, f.do(t, "GET", "/api/board", "")); b.Instance != "ab12cd34" || b.Repo != "/data/repo.git" ||

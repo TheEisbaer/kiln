@@ -36,6 +36,14 @@ func TestInterventions(t *testing.T) {
 			}
 		}
 	}
+	host := func(from, to State, reason string) step {
+		return func(t *testing.T, s *Store, id int64) {
+			t.Helper()
+			if _, err := s.MoveWithReason(id, from, to, CauseHost, reason); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	specApproval := rule(State{Spec, Approval})
 	approved := []step{start, specApproval, decide(Approve, "")}
 	with := func(a []step, more ...step) []step { return append(append([]step{}, a...), more...) }
@@ -70,6 +78,10 @@ func TestInterventions(t *testing.T) {
 					t.Fatal(err)
 				}
 			}), 0},
+		{"builds expired, and back by itself", with(approved, rule(State{Review, Host}),
+			host(State{Review, Host}, State{Review, Developer}, ExpiredReason+"\n\n```text\n=== build 101 (PR build): succeeded, expired\n```\n"),
+			host(State{Review, Developer}, State{Review, Host}, BuildsBackReason)), 1},
+		{"a closed pull request", with(approved, rule(State{Review, Host}), host(State{Review, Host}, State{Review, Developer}, ClosedReason)), 0},
 		{"automatic merging turned on", with(approved, func(t *testing.T, s *Store, id int64) {
 			t.Helper()
 			if _, err := s.TurnMergingOff("an update failed", "abc"); err != nil {

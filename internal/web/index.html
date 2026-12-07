@@ -741,15 +741,20 @@ const CHECK_FAILED = "the check failed on the Git host";
 // It matches the store's ReviewReason.
 const REVIEW_FEEDBACK = "a reviewer commented on its pull request";
 const LATER_FEEDBACK = "reviewers commented after Kiln's first look";
+// Expired builds of the pull request keep the builds the same way, and the
+// core puts the card back to the Git host by itself once they run. It matches
+// the store's ExpiredReason.
+const BUILDS_EXPIRED = "the pull request's builds expired because main moved; queue them on the Git host";
 function feedbackCard(c) { return (c.reason || "").startsWith(REVIEW_FEEDBACK) && needsYou(c); }
 
 function reasonParts(reason) {
   reason = reason || "";
-  if (reason.startsWith(CHECK_FAILED) || reason.startsWith(REVIEW_FEEDBACK) || reason.startsWith(LATER_FEEDBACK)) {
+  if (reason.startsWith(CHECK_FAILED) || reason.startsWith(REVIEW_FEEDBACK) || reason.startsWith(LATER_FEEDBACK) || reason.startsWith(BUILDS_EXPIRED)) {
+    const facts = reason.startsWith(BUILDS_EXPIRED) ? [["", "Kiln puts it back to the Git host once they run"]] : [];
     const at = reason.indexOf("\n\n");
-    if (at < 0) return { sentence: sentence(reason), facts: [], failed: false, output: "" };
+    if (at < 0) return { sentence: sentence(reason), facts, failed: false, output: "" };
     const lines = reason.slice(at + 2).replace(/\n$/, "").split("\n");
-    return { sentence: sentence(reason.slice(0, at)), facts: [], failed: false, output: lines.slice(1, -1).join("\n") };
+    return { sentence: sentence(reason.slice(0, at)), facts, failed: false, output: lines.slice(1, -1).join("\n") };
   }
   const m = reason.match(RUN_LINE);
   if (!m) return { sentence: sentence(reason), facts: [], failed: false };

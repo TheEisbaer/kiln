@@ -7,7 +7,9 @@ package store
 // (starting it), a move from spec waiting for approval back to spec waiting
 // for a run (a rejected spec, which belongs to the approval), and the card's
 // first move from spec waiting for approval to implement waiting for a run
-// (the planned approval). A move is told from the state of the previous
+// (the planned approval). An entry of the Git host of expired builds
+// (BuildsExpired) counts too, once: the developer then queues the builds on
+// the Git host, a move the core does not see. A move is told from the state of the previous
 // entry. An entry about a proposal is passed over as if it were not there:
 // it changes no card. It reads nothing else; a count is a query, not a
 // counter.
@@ -21,6 +23,10 @@ func Interventions(all []Entry) int {
 	n := 0
 	approved := false // the planned approval has been made
 	for i, e := range entries {
+		if BuildsExpired(e.State, e.Cause, e.Reason) {
+			n++
+			continue
+		}
 		if i == 0 || e.Cause != CauseDeveloper {
 			continue
 		}
