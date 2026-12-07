@@ -19,8 +19,11 @@ import (
 
 // checkCommand is the stand-in for the developer's check result command,
 // which a test writes into its directory dir.
-// Each call is counted in dir/calls, and writes its environment, its working
-// directory and its standard input to dir/env.<n>. dir/running is there while
+// Each call is counted in dir/calls only after it has written its environment,
+// its working directory and its standard input to dir/env.<n>. Both files are
+// written to a temporary file and renamed into place. So when a test has read
+// a count of n, dir/env.1 to dir/env.n are complete, except for a call that
+// found dir/running, which writes none. dir/running is there while
 // a call runs; a call that finds it writes dir/twice and fails. What it
 // prints is in dir/mode.<n>, or else dir/mode, or else pending: "pending" or
 // "passed"; "closed", after a line of output; "failed", after three lines of output, one with a control
@@ -35,10 +38,12 @@ import (
 const checkCommand = `set -eu
 dir=%s
 n=$(( $(cat "$dir/calls" 2>/dev/null || echo 0) + 1 ))
-echo "$n" > "$dir/calls"
-if [ -e "$dir/running" ]; then touch "$dir/twice"; exit 1; fi
+count() { echo "$n" > "$dir/calls.tmp"; mv "$dir/calls.tmp" "$dir/calls"; }
+if [ -e "$dir/running" ]; then count; touch "$dir/twice"; exit 1; fi
 touch "$dir/running"
-{ env; echo "WORKDIR=$(pwd)"; echo "STDIN=$(cat)"; } > "$dir/env.$n"
+{ env; echo "WORKDIR=$(pwd)"; echo "STDIN=$(cat)"; } > "$dir/env.$n.tmp"
+mv "$dir/env.$n.tmp" "$dir/env.$n"
+count
 mode=$(cat "$dir/mode.$n" 2>/dev/null || cat "$dir/mode" 2>/dev/null || echo pending)
 case "$mode" in
     pending|passed) echo "a line before the result"; rm "$dir/running"; echo "$mode" ;;
