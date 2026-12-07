@@ -2,7 +2,7 @@ module github.com/TheEisbaer/kiln
 
 go 1.27.4
 
-require github.com/ncruces/go-sqlite3 v0.38.0
+require github.com/ncruces/go-sqlite3 v0.38.2
 
 require (
 	github.com/ncruces/go-sqlite3-wasm/v6 v6.7.35401 // indirect

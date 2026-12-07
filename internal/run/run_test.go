@@ -154,7 +154,7 @@ func TestSteps(t *testing.T) {
 				t.Fatalf("exit status %d\n%s\n%s", code, out, errOut)
 			}
 			for _, want := range []string{
-				"model " + model + ", Claude Code 2.1.326",
+				"model " + model + ", Claude Code 2.1.332",
 				"tool Bash: Run the script",
 				"text: Done.",
 				"result success, 2 turns, $",

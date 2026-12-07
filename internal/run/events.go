@@ -10,7 +10,7 @@ import (
 )
 
 // event is what is read of one line of Claude Code's stream-json output
-// (version 2.1.326, pinned in images/run/Dockerfile).
+// (version 2.1.332, pinned in images/run/Dockerfile).
 type event struct {
 	Type    string `json:"type"`
 	Subtype string `json:"subtype"`

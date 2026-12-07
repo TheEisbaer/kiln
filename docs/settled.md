@@ -163,6 +163,7 @@ A line says what was settled and ends with the date in brackets, for example (20
 - A run with a list gets `HTTPS_PROXY` and `https_proxy`, which name its way out, and `NO_PROXY` and `no_proxy`, which name the proxy; `HTTP_PROXY` is not set. Claude Code 2.1.326 takes the first of these variables for all its traffic, the model's included, so without `NO_PROXY` its requests to `ANTHROPIC_BASE_URL` would go to the way out, with the placeholder key. The variables are a convenience: a repo's settings can change them and so break a run, never widen what it reaches, since the network decides (ADR 0059) (2026-11-19).
 - Nothing outside a run writes the pull request's title or text. The title is the approved spec's `` Pull request title: `…` ``, or the card's first line cut to 72 characters; the text is the newest `/kiln/out/pull-request.md` that an implement run wrote, kept as a document of the kind `pull-request` beside its report, or the card's text when it has none (2026-11-20).
 - The pull request's text an implement run writes has three sections and nothing else: `## Why the change`, exactly one sentence on the problem and what becomes possible; `## Special things to note`, 1 to 3 bullets of what a reviewer must not miss, or `- None.`; and `## Change outline`, the smallest set of structural views that explains the change, each beside one or two sentences: a changed shape as a `diff` block, a lifecycle, message exchange or ordering as a Mermaid diagram, never ASCII art. It is plain, has no file-by-file changelog and no list of the commands run, and is at most 4,000 characters, the outline cut first, never the why. `instructions/implement.md` holds the shape; the core reads and checks none of it (2026-11-26).
+- Claude Code 2.1.332 and 2.1.337 take the proxy variables as 2.1.326 did. With `HTTPS_PROXY` naming a port nothing listens on, a run whose `NO_PROXY` names the model's host ended in success, and one without `NO_PROXY` sent nothing to the model's host and retried until it was stopped (2026-12-07).
 
 ## ADR 0021: A spec is one short document of Kiln's own, borrowed once from Spec Kit
 
@@ -309,6 +310,7 @@ A line says what was settled and ends with the date in brackets, for example (20
 - An implement run starts on the model the approved spec names on its line `Model for implement: <identifier>`, with or without backticks, when the identifier is one of `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5`, the three `instructions/spec.md` allows. The line is read like the title's line: in the head before the first `## `, a list item allowed, the first such line deciding. Otherwise the run uses `--implement-model`, which is now only that fallback. The model is chosen when the run's row is built and kept in it, so a run in flight keeps its model across a restarted core. Spec and review runs keep their flags (2026-11-23).
 - An implement run of a card whose number of send-backs is above zero starts on `claude-opus-5-5`, whatever its spec names, also after main moved. Otherwise it starts on the spec's model, as above. The model is chosen when the run's row is built (2026-11-23).
 - The board's header says `implement on the model its spec names, else <--implement-model>, and on claude-opus-5-5 after a send-back` (2026-11-23).
+- Claude Code 2.1.332 and 2.1.337 do not show the effort either: `system/init` has only `per_turn_effort_active`, a boolean. The effort recorded stays the one given (2026-12-07).
 
 ## ADR 0031: Checks on Kiln's own repo stay fast by structure, not by a stopwatch
 
@@ -464,6 +466,8 @@ A line says what was settled and ends with the date in brackets, for example (20
 
   Whether a run is told it is decided from the settings, not from the mount, so an instruction written again for a run in flight reads the same. A repo without a cache gets no such part (2026-12-07).
 - A run mounts the cache of main's head, never one of a card's branch. A branch that is behind main has main merged in before its implement run (ADR 0012), so it finds the packages of main's lock files. A branch that changes a lock file itself still finds only main's packages (2026-12-07).
+- The pin is 2.1.332, which `stable` named on 2026-12-07, when `latest` named 2.1.337. Run headless against the scripted upstream of `internal/run/testdata/claude`, as `internal/seal` sets a run's environment, 2.1.326, 2.1.332 and 2.1.337 printed the same events, `system/init`, `assistant`, `user` and `result`. In a refused credential's run they printed ten `system/api_retry` events with `error_status` 401, then a result `success` with `is_error` true and `api_error_status` 401, and exited 1. Every field `internal/run` reads had the same JSON type in all three. The later versions only add fields: `sandbox_enabled` and `served_by_anthropic` from 2.1.332, `written_at` from 2.1.337. The requests to the upstream were the same (2026-12-07).
+- A run in flight across the update to 2.1.332 keeps the run image of 2.1.326, and the new core reads its output as the old one did, since the fields it reads are the same in both (2026-12-07).
 
 ## ADR 0040: The core pushes the Claude credential to the proxy; the renewable secret never enters a container
 
@@ -629,6 +633,7 @@ A line says what was settled and ends with the date in brackets, for example (20
 ## ADR 0057: The store is SQLite, through ncruces/go-sqlite3, and the modules come in the toolchain image
 
 - A card that changes the version of a Go module gets `go.mod` and `go.sum` from its spec run, which has the network: the spec gives both files whole, as `go mod tidy` wrote them, and the implement run writes them as given, since it cannot fetch a module. The check on the Git host builds the toolchain image from them, with the network, and is the first to compile against them (2026-11-25).
+- go-sqlite3 v0.38.2 brings the same modules as v0.38.0 (`go mod graph`), with the same SQLite 3.54.1 from `go-sqlite3-wasm` v6.7.35401. Its locking changes do not touch how two cores share the store, since they never have it open together: a core opens it only under the data directory's lock, and an updating core closes it before it asks the launcher to replace it (ADR 0036). They touch only an outside reader beside the core, such as `sqlite3 .dump`, which meets the driver's busy timeout of one minute as before (2026-12-07).
 
 ## ADR 0058: Cards record what they settle in one file, and only the developer changes a decision
 
