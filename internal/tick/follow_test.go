@@ -66,6 +66,7 @@ type fakeEngine struct {
 	reviews     map[int64][]string   // the first lines of a card's reviews, taken in order; then Verdict: passes
 	reviewed    map[string]string    // the review each review run was given, by the run's ID
 	saves       map[int64]bool       // the cards whose implement runs save a commit
+	reports     map[int64]string     // the report of a card's implement runs, as written, instead of the stand-in's
 	models      map[string]string    // the model in the inputs of each run's Carry, by the run's ID
 	builds      []seal.Program       // the calls of Build
 	buildFails  bool                 // whether a build fails
@@ -216,7 +217,7 @@ func newFakeEngine() *fakeEngine {
 	return &fakeEngine{containers: map[string]string{}, carrying: map[int64]int{}, carried: map[int64]int{},
 		gates: map[string]chan struct{}{}, held: map[string]bool{}, fail: map[int64]bool{}, errOnce: map[int64]bool{},
 		refuse: map[int64]bool{}, refuseCPUs: map[int64]bool{}, imageFails: map[string]bool{}, inputs: map[int64]run.Inputs{}, firstTick: -1,
-		reviews: map[int64][]string{}, reviewed: map[string]string{}, saves: map[int64]bool{}, models: map[string]string{},
+		reviews: map[int64][]string{}, reviewed: map[string]string{}, saves: map[int64]bool{}, reports: map[int64]string{}, models: map[string]string{},
 		outcomes: map[int64][]string{}, outcome: map[string]string{}, inspected: map[string]int{},
 		startFails: map[int64]int{}, otherInstruction: map[int64]bool{}, docsFail: map[int64]error{},
 		removeFails: map[string]bool{}, breakOff: map[int64]bool{}, proposals: map[int64]string{}, volumes: map[string]bool{},
@@ -496,6 +497,14 @@ func (e *fakeEngine) ReadDocument(_, id, kind string) (run.Document, error) {
 			return run.Document{Problem: "the run wrote no proposals (/kiln/out/proposals.md)", Missing: true}, nil
 		}
 		return run.Document{Text: []byte(proposals)}, nil
+	}
+	if kind == store.KindReport {
+		e.mu.Lock()
+		report, ok := e.reports[cardOf(id)]
+		e.mu.Unlock()
+		if ok {
+			return run.Document{Text: []byte(report)}, nil
+		}
 	}
 	text := map[string]string{store.KindSpec: "# Spec\n", store.KindReport: "# Report\n", store.KindReview: "Verdict: passes\n"}[kind]
 	if kind == store.KindReview {

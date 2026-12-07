@@ -65,11 +65,11 @@ func TestLoad(t *testing.T) {
 		return p
 	}
 	good := `{"repos": [{"name": "kiln", "copy": "/a/kiln.git", "own": true, "publish_command": "pub", "check_result_command": "chk", "spec_hosts": ["*"]},
-		{"name": "work", "copy": "/a/work.git"}]}`
+		{"name": "work", "copy": "/a/work.git", "reply_command": "reply"}]}`
 	t.Run("good", func(t *testing.T) {
 		got, err := Load(write(t, good))
 		want := Settings{Repos: []Repo{{Name: "kiln", Copy: "/a/kiln.git", Own: true, PublishCommand: "pub", CheckResultCommand: "chk", SpecHosts: []string{"*"}},
-			{Name: "work", Copy: "/a/work.git"}}}
+			{Name: "work", Copy: "/a/work.git", ReplyCommand: "reply"}}}
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("Load = %+v, %v, want %+v", got, err, want)
 		}
@@ -77,7 +77,7 @@ func TestLoad(t *testing.T) {
 	t.Run("one repo without the optional members", func(t *testing.T) {
 		s, err := Load(write(t, `{"repos":[{"name":"kiln","copy":"/a/k.git","own":true}]}`))
 		got := s.Repos
-		if err != nil || len(got) != 1 || got[0].PublishCommand != "" || got[0].CheckResultCommand != "" || got[0].SpecHosts != nil || s.Limit != 0 {
+		if err != nil || len(got) != 1 || got[0].PublishCommand != "" || got[0].CheckResultCommand != "" || got[0].ReplyCommand != "" || got[0].SpecHosts != nil || s.Limit != 0 {
 			t.Fatalf("Load = %+v, %v", s, err)
 		}
 	})
