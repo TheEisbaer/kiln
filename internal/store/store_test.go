@@ -247,16 +247,16 @@ func TestNewerStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("PRAGMA user_version = 20"); err != nil {
+	if _, err := db.Exec("PRAGMA user_version = 21"); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
 
 	_, err = Open(path)
 	if err == nil {
-		t.Fatal("a store of version 20 was opened")
+		t.Fatal("a store of version 21 was opened")
 	}
-	if msg := err.Error(); !strings.Contains(msg, "version 20") || !strings.Contains(msg, "version 19") {
+	if msg := err.Error(); !strings.Contains(msg, "version 21") || !strings.Contains(msg, "version 20") {
 		t.Errorf("the message %q does not name both versions", msg)
 	}
 
@@ -272,8 +272,8 @@ func TestNewerStore(t *testing.T) {
 	if err := db.QueryRow("SELECT count(*) FROM sqlite_master").Scan(&tables); err != nil {
 		t.Fatal(err)
 	}
-	if v != 20 || tables != 0 {
-		t.Errorf("after the refusal: version %d with %d tables, want 20 and 0", v, tables)
+	if v != 21 || tables != 0 {
+		t.Errorf("after the refusal: version %d with %d tables, want 21 and 0", v, tables)
 	}
 }
 
@@ -765,6 +765,11 @@ func withoutProposal(line string, migrated bool) string {
 }
 
 func withoutSince(line string, migrated bool) string {
+	// A card's row, past the column origin, which version 20 added, NULL on
+	// every card that was there.
+	if parts := strings.Split(line, " | "); migrated && len(parts) == 10 && parts[7] == KilnRepo && parts[9] == "<nil>" {
+		line = strings.Join(parts[:9], " | ")
+	}
 	// A card's row, past the column work_item, which version 17 added, NULL on
 	// every card that was there.
 	if parts := strings.Split(line, " | "); migrated && len(parts) == 9 && parts[7] == KilnRepo && parts[8] == "<nil>" {
@@ -1198,8 +1203,8 @@ func userVersion(t *testing.T, s *Store) int {
 func TestMigrate(t *testing.T) {
 	path := makeV1(t)
 	s := reopen(t, path)
-	if v := userVersion(t, s); v != version || version != 19 {
-		t.Fatalf("the store is version %d after Open, want 19", v)
+	if v := userVersion(t, s); v != version || version != 20 {
+		t.Fatalf("the store is version %d after Open, want 20", v)
 	}
 	// What version 1 held is still there, and has no run or reason, and no
 	// send-back.
@@ -1275,7 +1280,7 @@ ALTER TABLE cards DROP COLUMN fixes;
 ALTER TABLE cards DROP COLUMN work_item;
 ALTER TABLE cards DROP COLUMN repo;
 ALTER TABLE publishes DROP COLUMN feedback_since; DROP TABLE corrections;
-PRAGMA user_version = 9`); err != nil {
+ALTER TABLE cards DROP COLUMN origin; PRAGMA user_version = 9`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -1637,6 +1642,7 @@ func reopen(t *testing.T, path string) *Store {
 //	endrun-rule-hook  at the commit of EndRunByRule, with a publication to write
 //	endrun-sendback-hook  at the commit of EndRunByRule with a send-back and a review, from review
 //	approve-hook  at the commit of an approval with a note, after a spec waits for approval
+//	approve-later-hook  as approve-hook, with two later cards to post
 //	migrate       in the move forward of the store at path, of version 1 or 2
 //	loop    never: it moves card 1 through valid states, printing a line each time
 //	open    never: it opens a new store in the directory path, again and again
@@ -1735,6 +1741,19 @@ func asChild(mode, path string) {
 			stop()
 		}
 		if _, err := s.EndRun("r1", Finished, "saved", State{Spec, Approval}, Cost{}, spec); err != nil {
+			fail(err)
+		}
+		stop()
+	}
+	if mode == "approve-later-hook" {
+		if err := s.AddRun(theRun(1, "r1"), 8); err != nil {
+			fail(err)
+		}
+		if _, err := s.EndRun("r1", Finished, "saved", State{Spec, Approval}, Cost{}, specDoc("the spec")); err != nil {
+			fail(err)
+		}
+		afterCardWritten = func() error { stop(); return nil }
+		if _, err := s.DecideWith(1, Approve, "", Options{Later: twoLater("r1")}); err != nil {
 			fail(err)
 		}
 		stop()
@@ -2133,7 +2152,7 @@ func TestMigrateV18(t *testing.T) {
 	mustDecide(c3.ID, ToSpec, "")
 
 	// Back to version 18: no table.
-	if _, err := s.db.Exec(`DROP TABLE corrections; PRAGMA user_version = 18`); err != nil {
+	if _, err := s.db.Exec(`ALTER TABLE cards DROP COLUMN origin; DROP TABLE corrections; PRAGMA user_version = 18`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -2154,8 +2173,8 @@ func TestMigrateV18(t *testing.T) {
 	}
 
 	s = reopen(t, path)
-	if v := userVersion(t, s); v != 19 {
-		t.Fatalf("the store is version %d, want 19", v)
+	if v := userVersion(t, s); v != 20 {
+		t.Fatalf("the store is version %d, want 20", v)
 	}
 	got, err := s.Corrections(c1.ID)
 	want := []Correction{

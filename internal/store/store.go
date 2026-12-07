@@ -22,7 +22,7 @@ import (
 
 // version is the version of the store's shape, kept in the file's
 // PRAGMA user_version. 0 is a file with nothing in it (ADR 0036).
-const version = 19
+const version = 20
 
 // KilnRepo is the name of the one repo of an instance started from its flags,
 // and of every card written before version 16 (ADR 0025).
@@ -99,6 +99,9 @@ type Card struct {
 	// of its spec changes it; a card is written with it, and a publish gives
 	// it to a card that has none.
 	WorkItem int64
+	// Origin is the card it was split off from, 0 for none: a later card
+	// posted by the approval of that card's spec (ADR 0010).
+	Origin int64
 }
 
 // MaxSendBacks is the most send-backs the rule makes on a card; at that
@@ -406,6 +409,12 @@ ALTER TABLE entries ADD COLUMN proposal INTEGER;`)
 		}
 		return backfillCorrections(tx)
 	},
+	// 19 to 20: the card a split-off card came from, its origin (ADR 0010);
+	// NULL on every other card, and on the cards that were there.
+	func(tx *sql.Tx) error {
+		_, err := tx.Exec(`ALTER TABLE cards ADD COLUMN origin INTEGER`)
+		return err
+	},
 }
 
 // pendingCorrection is a note found in the history by backfillCorrections.
@@ -705,6 +714,10 @@ type edit struct {
 	reason string
 	end    *runEnd
 	write  func(tx *sql.Tx, card int64) error
+	// wrote, when it is set, gives the entry's reason after write has run,
+	// from what write found in the transaction; "" leaves the reason as it
+	// is.
+	wrote  func() string
 	always bool
 	// because, when it is set, gives the entry's reason instead of reason,
 	// from the state the card goes to and the facts read in the transaction.
@@ -862,6 +875,11 @@ func (s *Store) change(e edit) (Card, error) {
 		}
 		if card.WorkItem, err = readWorkItem(tx, id); err != nil {
 			return Card{}, err
+		}
+	}
+	if e.wrote != nil {
+		if r := e.wrote(); r != "" {
+			e.reason = r
 		}
 	}
 
@@ -1377,12 +1395,12 @@ func readRun(q querier, id string) (RunRow, error) {
 
 func readCard(q querier, id int64) (Card, error) {
 	c := Card{ID: id}
-	var workItem sql.NullInt64
-	err := q.QueryRow(`SELECT text, repo, stage, waits_for, send_backs, work_item FROM cards WHERE id = ?`, id).
-		Scan(&c.Text, &c.Repo, &c.Stage, &c.WaitsFor, &c.SendBacks, &workItem)
+	var workItem, origin sql.NullInt64
+	err := q.QueryRow(`SELECT text, repo, stage, waits_for, send_backs, work_item, origin FROM cards WHERE id = ?`, id).
+		Scan(&c.Text, &c.Repo, &c.Stage, &c.WaitsFor, &c.SendBacks, &workItem, &origin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Card{}, fmt.Errorf("%w %d: %w", ErrNoCard, id, err)
 	}
-	c.WorkItem = workItem.Int64
+	c.WorkItem, c.Origin = workItem.Int64, origin.Int64
 	return c, err
 }

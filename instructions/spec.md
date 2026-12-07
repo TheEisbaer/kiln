@@ -17,7 +17,7 @@ Judge the card's size before anything else, and work to it. The research below a
 
 - A **small card** names its change exactly, or its change is text or a few lines in known places. Its work is: read the files concerned, write the spec, and stop. Its research is those files, plus a web page only for something outside the repo that the card depends on and you do not know; what the card only mentions, it does not depend on. For what the card has already decided, section 3 says what you read and that the card decided it; options are surveyed only for what the card leaves open.
 - On **any card**, build a prototype only of what reading the code cannot decide, and only of that part; building the change is the implement run's work. Trying a command or a small piece is fine.
-- A **big card** is too big for one pull request in one repo: say so openly in the spec, and propose a split. A card whose size, as the spec states it, comes to more than about 1,000 lines of code and tests together is a big card. Its spec's first question recommends a split into cards of about 800 lines each, names what goes into each, and says what the first card leaves out. The spec then specifies only the first card, and the size it states is the first card's.
+- A **big card** is too big for one pull request in one repo: say so openly in the spec, and propose a split. A card whose size, as the spec states it, comes to more than about 1,000 lines of code and tests together is a big card. Its spec's first question recommends a split into cards of about 800 lines each, names what goes into each, and says what the first card leaves out. The spec then specifies only the first card, and the size it states is the first card's. It ends with the later cards' whole texts, under "Later cards" in "What a spec is".
 
 ## Research
 
@@ -54,6 +54,16 @@ Every spec also says:
 - What the change never touches, such as anything it did not make, and how that is known.
 - What the tests do not show, and what only the developer can run, with the exact lines.
 - The size: how many lines you expect, code and tests apart, and how long the slow tests take. Estimates have run low, mostly in tests, test data and comments.
+
+The spec of a big card ends with a section `## Later cards`, after section 5, as its last `## ` heading. The developer's "Approve" posts each later card to the backlog of the same repo, the first behind this card and each next one behind the card before it. This run posts nothing itself. The section's rules:
+
+- It holds one entry per later card, in order, and nothing else: at most 8 entries.
+- Each entry starts with a line `### Later card <n>: <title line>`, with `<n>` counting 1, 2, …, and the title in the form the repo's own instructions ask for. The card's text follows, in the form a card has: its outcome, what changes, how to tell it works, and what is left out. It carries what this spec found that the later card needs.
+- An entry uses no `#` or `##` heading, and is at most 16 KiB, its title line included.
+- A later card claims no decision the developer has not made: what this spec asks as a question stays a question in the later card.
+- A section that breaks a rule posts no card, and the approval says why.
+
+The spec of a card that is not split has no such section.
 
 Where the card asks for more than this text, do that as well.
 

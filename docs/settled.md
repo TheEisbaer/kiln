@@ -7,6 +7,7 @@ A line says what was settled and ends with the date in brackets, for example (20
 ## ADR 0005: Kiln's work ends at "ready to merge"; merging belongs to the target repo's Git host
 
 - Where everything the Git host requires has already passed, the Git host refuses to switch on automatic merge, and Kiln asks the Git host to merge instead (ADR 0049). The Git host's rules decide in both cases; Kiln never merges past them.
+- Cards that the developer's approval of a split spec posts (ADR 0010) are not Kiln's own ideas: their text is in the spec the developer approves, and only that move writes them (2026-12-07).
 
 ## ADR 0006: Guardrails for automatic merging
 
@@ -44,6 +45,10 @@ A line says what was settled and ends with the date in brackets, for example (20
 - A card names its predecessors when it is written, as `predecessors`, a list of card IDs, in `POST /api/cards`, or in the field "After cards" of the screen's new-card dialog. They are kept in the table `predecessors` and are not changed afterwards. The store refuses, with the reason and with nothing written, a card that names itself, a card that does not exist or a card that was dropped. A card named twice counts once, and a done one is accepted (2026-11-24).
 - Starting a card with a predecessor that is not done queues it: backlog, waiting for room, by the developer, with the reason `waits for its predecessors to be done: #<n>, …`. On every tick, before runs start, the rule moves each queued card none of whose predecessors is still open. When every predecessor is done, the card goes to spec, waiting for a run, with `its predecessors are done: #<n>, …`, and its spec run starts from `main` as it is then. When one was dropped, the card goes to backlog, waiting for the developer, with `its predecessor #<n> was dropped; start it without it, or drop it`. A predecessor is done when it is in done and was not dropped, and a card closed without publishing counts as done (2026-11-24).
 - A card names its repo when it is written: `repo` in `POST /api/cards`, one of the instance's repos by name, which may be left out when the instance has exactly one. A name the instance does not have, or none with more than one, is refused with 400 and the reason, and nothing is written. The repo is kept in `cards.repo` and not changed afterwards. A card made from a proposal is in the repo of the card it was noticed on, and a card's predecessors may be in another repo (2026-11-25).
+- A big card's spec ends with `## Later cards`: one entry per later card, in order, each starting `### Later card <n>: <title line>`, with the card's whole text after it, at most 8 entries of at most 16 KiB each, and no `#` or `##` heading inside. Spec runs are told so in `instructions/spec.md` (2026-12-07).
+- "Approve" on a spec with that section writes, in the approval's transaction, each later card in the card's repo, in the backlog waiting for room, by the developer, with `waits for its predecessors to be done: #<n>`. The first waits behind the approved card and each next one behind the card before it. Each is kept with `cards.origin`, the approved card. The approval's entry says `posted its later cards: #<n>, …`. A refused approval writes none. A spec that changed since the page read it is refused (409). A section the core cannot read posts none, and the entry says `its later cards were not posted: <why>`, with the approval made. A card whose later cards were posted at an earlier approval gets none again, and its entry says `its later cards were posted at an earlier approval: #<n>, …` (2026-12-07).
+- A dropped later card stops its successor as any dropped predecessor does: the successor waits for the developer, to be started without it or dropped (2026-12-07).
+- The card's JSON carries `origin`, 0 for none, and `later`, a list. Its page shows `Split from card #<n>` and `Split into cards #<n>, …` (2026-12-07).
 
 ## ADR 0011: A card ends as done or dropped, and only the developer drops it
 
@@ -334,6 +339,7 @@ A line says what was settled and ends with the date in brackets, for example (20
 - The schema is version 16: `cards.repo`, the name of the card's repo. Every card that was there is in `kiln`, the one repo of an instance started from its flags (2026-11-25).
 - The schema is version 17: `cards.work_item`, the card's work item number, NULL on every card without one and on the cards that were there (2026-11-25).
 - The schema is version 19: `corrections`, one row per note the developer gave with `send-back` or `again` from implement or review, with the card, the run of the spec it corrects, the move and the state it was made from. It was filled for the cards that were there from their entries after their last approval (2026-11-26).
+- The schema is version 20: `cards.origin`, the card a split-off card came from, NULL on every other card and on the cards that were there (2026-12-07).
 
 ## ADR 0033: A problem review notices outside a card's change is proposed to the developer, not acted on
 
@@ -345,6 +351,7 @@ A line says what was settled and ends with the date in brackets, for example (20
 - A card made from a proposal is not a follow-up fix: "Make a card" names no fixed card, and the card the proposal was noticed on is not counted as needing a fix for it (2026-11-24).
 - A review run of a card with proposals from earlier runs is told all of that card's proposals, under `## Proposals already made on this card`. The part comes after the approved spec, its note and the developer's notes since the approval, and before the change. The proposals come oldest first, each under `### Proposal <i> of <n>: <state>`, where the state is `open`, `made into card #<id>`, `dismissed`, or `dismissed, with the developer's note`. Each is fenced as markdown in the shape the run writes it, and a dismissal's note follows the fence unfenced. A card without such proposals gets no such part. Proposals of other cards are not told (2026-11-27).
 - The review instruction says that a problem one of those proposals covers is not proposed again, also under another title, whatever the developer did with it, and that a proposal is made only for a problem none of them covers. The core does not match proposals itself (2026-11-27).
+- Cards posted by the developer's approval of a split spec are within this decision: the developer's move writes them, from a text they read, as "Make a card" does. Kiln writes no card on its own (2026-12-07).
 
 ## ADR 0034: Kiln is a core on the developer's machine, a proxy in a container, and one detached container per run
 
