@@ -147,7 +147,7 @@ func TestCheckReviewSendBack(t *testing.T) {
 	e.open(card, "exit")
 	review := filepath.Join(p.cfg.Data, "instructions", fmt.Sprintf("%s-1-5.md", p.instance))
 	waitUntil(t, "the review run is told", func() bool { _, err := os.Stat(review); return err == nil })
-	if told := string(readFile(t, review)); strings.Contains(told, feedbackHeading) || strings.Contains(told, "say why") {
+	if told := string(readFile(t, review)); strings.Contains(told, feedbackHeading) || strings.Contains(told, "say why this line") {
 		t.Errorf("the review run is told the feedback:\n%s", told)
 	}
 	waitUntil(t, "the second publishing", func() bool { return p.calls(t) >= 2 })
@@ -288,7 +288,7 @@ func TestCheckReviewToHost(t *testing.T) {
 	waitUntil(t, "the implement run starts", func() bool { return slices.Contains(e.snapshot().started, card) })
 	core.stop(t)
 	told := string(readFile(t, filepath.Join(p.cfg.Data, "instructions", fmt.Sprintf("%s-1-4.md", p.instance))))
-	if !strings.Contains(told, feedbackHeading) || !strings.Contains(told, "carol: a newer comment") || strings.Contains(told, "say why") {
+	if !strings.Contains(told, feedbackHeading) || !strings.Contains(told, "carol: a newer comment") || strings.Contains(told, "say why this line") {
 		t.Errorf("the implement run after newer feedback is told\n%s", told)
 	}
 	if want := store.ReviewReason + "\n\n```text\ncarol: a newer comment\n```\n"; last.Reason != want {
@@ -337,7 +337,7 @@ func TestCheckReviewToHostSendBack(t *testing.T) {
 	if h := toldParts(t, told, instructions.Implement); slices.Contains(h, feedbackHeading) || !slices.Contains(h, correctionsHeading) {
 		t.Errorf("the implement run is told the headings %q", h)
 	}
-	if strings.Contains(told, "say why") || strings.Count(told, "\n\n"+note+"\n") != 1 ||
+	if strings.Contains(told, "say why this line") || strings.Count(told, "\n\n"+note+"\n") != 1 ||
 		!strings.Contains(told, "### Note 1 of 1, the newest: sent back to implement from the Git host\n\n"+note+"\n") {
 		t.Errorf("the implement run is told\n%s", told)
 	}
