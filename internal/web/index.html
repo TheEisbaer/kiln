@@ -717,6 +717,23 @@ function heldByDrop(c) {
   return c.stage === "backlog" && c.waits_for === "developer" && (c.reason || "").startsWith(PREDECESSOR_DROPPED);
 }
 
+// An approval's entry says what became of the later cards of a split with a
+// reason that begins with one of the store's PostedPrefix, NotPostedPrefix
+// and EarlierPrefix: the store's words, not the developer's note.
+const LATER_POSTED = "posted its later cards: ";
+const LATER_NOT_POSTED = "its later cards were not posted: ";
+const LATER_EARLIER = "its later cards were posted at an earlier approval: ";
+function laterReason(reason) {
+  return [LATER_POSTED, LATER_NOT_POSTED, LATER_EARLIER].some((p) => (reason || "").startsWith(p));
+}
+
+// linkList is card links split by commas, after the words.
+function linkList(words, ids) {
+  const parts = [document.createTextNode(words)];
+  ids.forEach((id, i) => { if (i) parts.push(document.createTextNode(", ")); parts.push(cardLink(id)); });
+  return parts;
+}
+
 // cardLink is a same-page link to a card's page, "#7".
 function cardLink(id) {
   const a = el("a", null, "#" + id);
@@ -1419,18 +1436,16 @@ function renderCard(c) {
     $("p-cost").textContent = c.cost ? c.cost.label : "";
     $("p-interventions").textContent = interventionsText(c.interventions);
   });
-  part("order", [c.repo, manyRepos, c.predecessors, c.queued_for, c.fixes, c.fixed_by, c.work_item], () => {
+  part("order", [c.repo, manyRepos, c.predecessors, c.queued_for, c.fixes, c.fixed_by, c.work_item, c.origin, c.later], () => {
     const o = $("p-order");
     const lines = [];
     if (manyRepos) lines.push([document.createTextNode("In " + c.repo)]);
     if (c.predecessors.length) lines.push([document.createTextNode("After " + cardList(c.predecessors) + (c.queued_for.length ? " · waits for " + cardList(c.queued_for) : ""))]);
     if (c.fixes) lines.push([document.createTextNode("Fixes card "), cardLink(c.fixes)]);
     if (c.work_item) lines.push([document.createTextNode("Work item #" + c.work_item)]);
-    if (c.fixed_by.length) {
-      const parts = [document.createTextNode(c.fixed_by.length > 1 ? "Fixed by cards " : "Fixed by card ")];
-      c.fixed_by.forEach((id, i) => { if (i) parts.push(document.createTextNode(", ")); parts.push(cardLink(id)); });
-      lines.push(parts);
-    }
+    if (c.fixed_by.length) lines.push(linkList(c.fixed_by.length > 1 ? "Fixed by cards " : "Fixed by card ", c.fixed_by));
+    if (c.origin) lines.push([document.createTextNode("Split from card "), cardLink(c.origin)]);
+    if (c.later.length) lines.push(linkList(c.later.length > 1 ? "Split into cards " : "Split into card ", c.later));
     o.replaceChildren();
     lines.forEach((nodes, i) => {
       if (i) o.append(document.createTextNode(" · "));
@@ -2075,7 +2090,9 @@ function renderHistory(history, runs) {
     l1.append(el("span", "when", when(e.at)));
     li.append(mark, l1);
     // The developer's note is their words, as they wrote them.
-    if (e.cause === "developer") { if (e.note) li.append(el("div", "words", e.note)); }
+    // The store's words on an approval's later cards are a reason.
+    if (e.cause === "developer" && !e.note && laterReason(e.reason)) { const w = el("div", "why"); reasonInto(w, e.reason, "", true); li.append(w); }
+    else if (e.cause === "developer") { if (e.note) li.append(el("div", "words", e.note)); }
     else if (e.reason) { const w = el("div", "why"); reasonInto(w, e.reason, "", true); li.append(w); }
     if (e.run) li.append(el("div", "run", e.run));
     if (e.cause === "run" && e.run) reachedInto(li, byRun[e.run]);

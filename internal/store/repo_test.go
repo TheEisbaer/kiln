@@ -21,7 +21,7 @@ func makeV15(t *testing.T) string {
 	if _, err := s.db.Exec(`ALTER TABLE cards DROP COLUMN work_item;
 ALTER TABLE cards DROP COLUMN repo;
 ALTER TABLE publishes DROP COLUMN feedback_since; DROP TABLE corrections;
-PRAGMA user_version = 15`); err != nil {
+ALTER TABLE cards DROP COLUMN origin; PRAGMA user_version = 15`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

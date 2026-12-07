@@ -29,7 +29,7 @@ _Avoid_: Project, workspace
 ### Cards
 
 **Card**:
-One idea, written by the developer or accepted by them from a proposal, small enough to become exactly one pull request in exactly one target repo.
+One idea, written by the developer, accepted by them from a proposal, or posted by their approval of a spec that splits a card, small enough to become exactly one pull request in exactly one target repo.
 _Avoid_: Ticket, issue, task, story
 
 **Proposal**:

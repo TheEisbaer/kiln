@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
@@ -477,6 +478,10 @@ type (
 		// has one.
 		PullRequest *pullJSON `json:"pull_request"`
 		Publishing  bool      `json:"publishing"`
+		// Origin is the card it was split off from, 0 for none, and Later
+		// the cards split off it, in ID order, a list always (ADR 0010).
+		Origin int64   `json:"origin"`
+		Later  []int64 `json:"later"`
 		// FromProposal is the proposal the card was made from, null when
 		// it was not.
 		FromProposal *originJSON `json:"from_proposal"`
@@ -902,10 +907,14 @@ func (h *handler) cardJSON(ctx context.Context, c store.Card) (cardJSON, error) 
 	if err != nil {
 		return cardJSON{}, err
 	}
+	later, err := h.store.LaterCards(c.ID)
+	if err != nil {
+		return cardJSON{}, err
+	}
 	sum := store.Summary{Card: c, Predecessors: order.Predecessors, QueuedFor: order.QueuedFor, Fixes: fix.Fixes}
 	out := cardJSON{Text: c.Text, History: []entryJSON{}, Runs: []runJSON{},
 		Documents: []documentJSON{}, Activity: []activityJSON{}, Now: time.Now().UTC(), Moves: movesJSON(moves), NamedBy: []namedJSON{},
-		FixedBy: append([]int64{}, fix.FixedBy...)}
+		FixedBy: append([]int64{}, fix.FixedBy...), Origin: c.Origin, Later: append([]int64{}, later...)}
 	for _, n := range order.NamedBy {
 		out.NamedBy = append(out.NamedBy, namedJSON{ID: n.ID, Title: title(n.Text)})
 	}
@@ -1116,6 +1125,25 @@ func (h *handler) decide(w http.ResponseWriter, r *http.Request) {
 	}
 	opts := store.Options{Publishing: h.info.Publishing[card.Repo], Limits: h.info.Limits,
 		WorkItem: workItem, NeedsWorkItem: h.info.NeedsWorkItem[card.Repo]}
+	if body.Action == store.Approve {
+		// The later cards of a big card's spec are read here, from the spec
+		// the approval is of; the store checks in the move's transaction
+		// that it is still the card's newest (ADR 0010).
+		sp, err := h.store.Spec(id)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			// No spec, no later cards.
+		case err != nil:
+			fail(w, http.StatusInternalServerError, err.Error())
+			return
+		default:
+			cards, problem := run.LaterCards(sp.Text)
+			opts.Later = &store.Later{Spec: sp.Run, Problem: problem}
+			for _, c := range cards {
+				opts.Later.Cards = append(opts.Later.Cards, c.Text)
+			}
+		}
+	}
 	if body.Action == store.ToReview {
 		// A review run is started only on a change that was read.
 		has, err := h.hasChange(r.Context(), card)

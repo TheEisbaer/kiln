@@ -255,6 +255,9 @@ func (e Entry) Note() string {
 	if strings.HasPrefix(e.Reason, QueuedPrefix) || strings.HasPrefix(e.Reason, RoomPrefix) {
 		return "" // the store's words on a start that queued the card
 	}
+	if strings.HasPrefix(e.Reason, PostedPrefix) || strings.HasPrefix(e.Reason, NotPostedPrefix) || strings.HasPrefix(e.Reason, EarlierPrefix) {
+		return "" // the store's words on an approval's later cards
+	}
 	return e.Reason
 }
 
@@ -264,7 +267,9 @@ func (e Entry) Note() string {
 // and, for start, the limits of cards in progress (ADR 0014), the zero Limits
 // for the defaults. WorkItem is the work item number given with approve or
 // publish, 0 for none; NeedsWorkItem says that the card's repo publishes only
-// a card with a number, as the core knows it, as it knows Publishing.
+// a card with a number, as the core knows it, as it knows Publishing. Later,
+// for approve only, is the later cards of the card's newest spec, as the core
+// read them (see writeLater); nil for a card without a spec.
 type Options struct {
 	Publishing    bool
 	HasChange     bool // the card's branch holds a change to review, as the core knows it, as it knows Publishing
@@ -272,6 +277,7 @@ type Options struct {
 	Limits        Limits
 	WorkItem      int64
 	NeedsWorkItem bool
+	Later         *Later
 }
 
 // Decide makes one of the developer's moves on a card, by the table of a core
@@ -293,7 +299,9 @@ func (s *Store) Decide(id int64, action Action, note string) (Card, error) {
 // the card's publication anew in the same transaction: the developer's yes,
 // if any, and no commit and no address yet. ToHost sets the publication's
 // feedback_since to the move's time in the same transaction, and leaves the
-// rest of the publication as it is.
+// rest of the publication as it is. Approve with o.Later posts the later cards
+// of the card's spec in the same transaction, and its entry's reason says
+// what became of them (see writeLater).
 func (s *Store) DecideWith(id int64, action Action, note string, o Options) (Card, error) {
 	if o.WorkItem != 0 {
 		if action != Approve && action != Publish {
@@ -357,6 +365,8 @@ func (s *Store) DecideWith(id int64, action Action, note string, o Options) (Car
 	if action == Start {
 		e.because = func(to State, f Facts) string { return queuedReason(to, f, o.Limits) }
 	}
+	var laterReason string // what writeLater says of the later cards
+	e.wrote = func() string { return laterReason }
 	if action == Approve || action == Publish {
 		e.write = func(tx *sql.Tx, card int64) error {
 			if action == Publish {
@@ -366,6 +376,13 @@ func (s *Store) DecideWith(id int64, action Action, note string, o Options) (Car
 			}
 			if err := writeMoveWorkItem(tx, card, action, o); err != nil {
 				return err
+			}
+			if action == Approve && o.Later != nil {
+				reason, err := writeLater(tx, card, *o.Later)
+				if err != nil {
+					return err
+				}
+				laterReason = reason
 			}
 			if action != Approve || note == "" {
 				return nil
