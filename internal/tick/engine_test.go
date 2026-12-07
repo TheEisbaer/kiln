@@ -890,6 +890,13 @@ echo "https://git.example/pull/$KILN_CARD"`
 		if strings.Contains(string(readFile(t, c.instructionOf(2))), "## The last review") {
 			t.Error("the first implement run was told a review")
 		}
+		// The review after the send-back is told the update, which holds the
+		// fix and not the first implement run's line.
+		review := string(readFile(t, c.instructionOf(5)))
+		i, j := strings.LastIndex(review, "\n## The update\n\n"), strings.LastIndex(review, "\n## The change\n\n")
+		if i < 0 || j < i || !strings.Contains(review[i:j], "+A fix after the review.") || strings.Contains(review[i:j], "+A line from the implement run.") {
+			t.Errorf("the second review run was told\n%s\nwant an update with the fix alone", review)
+		}
 	})
 
 	// A card whose branch changes the repo's Claude Code configuration, through

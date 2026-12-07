@@ -125,13 +125,15 @@ func (p *publishing) stage(t *testing.T, s *store.Store, files map[string]string
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A run starts from main's head, but the review run judges the saved tip.
+	commit := p.commit
 	end := func(n int, from, to store.State, docs ...*store.Doc) {
 		t.Helper()
 		if _, err := s.Move(c.ID, from, store.CauseDeveloper); err != nil {
 			t.Fatal(err)
 		}
 		id := fmt.Sprintf("%s-%d-%d", p.instance, c.ID, n)
-		if err := s.AddRun(store.RunRow{ID: id, Card: c.ID, Commit: p.commit, Model: "m", Effort: "high"}, MaxRuns); err != nil {
+		if err := s.AddRun(store.RunRow{ID: id, Card: c.ID, Commit: commit, Model: "m", Effort: "high"}, MaxRuns); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.EndRun(id, store.Finished, "staged", to, store.Cost{}, docs...); err != nil {
@@ -141,8 +143,9 @@ func (p *publishing) stage(t *testing.T, s *store.Store, files map[string]string
 	end(1, waiting, finished, &store.Doc{Kind: store.KindSpec, Text: "# Spec\n\nModel for implement: `claude-haiku-5-5`\n\nPull request title: `" + publishTitle + "`\n\n## 1. What\n"})
 	end(2, implementWaits, reviewWaits, &store.Doc{Kind: store.KindReport, Text: "# Report\n"},
 		&store.Doc{Kind: store.KindPullRequest, Text: publishText})
-	p.save(t, c.ID, "refs/heads/main", files, fmt.Sprintf("%s-%d-2", p.instance, c.ID))
+	tip := p.save(t, c.ID, "refs/heads/main", files, fmt.Sprintf("%s-%d-2", p.instance, c.ID))
 	if passed {
+		commit = tip
 		end(3, reviewWaits, reviewPassed, &store.Doc{Kind: store.KindReview, Text: "Verdict: passes\n"})
 	}
 	return c.ID

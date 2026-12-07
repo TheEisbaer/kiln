@@ -1299,6 +1299,38 @@ func (s *Store) Spec(card int64) (SpecRow, error) {
 	return sp, err
 }
 
+// ReviewRow is one review of a card, as the store keeps it: its run's ID, the
+// commit its run started from, which is the commit it judged, and its text,
+// exactly as the run wrote it.
+type ReviewRow struct {
+	Run    string
+	Commit string
+	Text   string
+}
+
+// Reviews reads the reviews of a card written after its newest spec, newest
+// first; none when there are none. It reads only.
+func (s *Store) Reviews(card int64) ([]ReviewRow, error) {
+	rows, err := s.db.Query(`SELECT specs.run, runs.commit_id, specs.text FROM specs
+		JOIN runs ON runs.id = specs.run
+		WHERE specs.card = ? AND specs.kind = ? AND specs.rowid >
+			COALESCE((SELECT rowid FROM specs WHERE card = ? AND kind = ? ORDER BY rowid DESC LIMIT 1), 0)
+		ORDER BY specs.rowid DESC`, card, KindReview, card, KindSpec)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []ReviewRow
+	for rows.Next() {
+		var r ReviewRow
+		if err := rows.Scan(&r.Run, &r.Commit, &r.Text); err != nil {
+			return nil, err
+		}
+		list = append(list, r)
+	}
+	return list, rows.Err()
+}
+
 // Newest reads the newest document of a card among the kinds given, the one
 // written last.
 func (s *Store) Newest(card int64, kinds ...string) (Document, error) {
