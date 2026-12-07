@@ -34,7 +34,8 @@ import (
 // nothing, after it has made dir/waiting; "review", two items of feedback,
 // one with a file and line, one with a control character and a run of four
 // backticks; "since", review after an item of feedback when KILN_SINCE is
-// before the time in dir/since, and passed otherwise.
+// before the time in dir/since, and passed otherwise; "expired", one expired
+// build named and then expired.
 const checkCommand = `set -eu
 dir=%s
 n=$(( $(cat "$dir/calls" 2>/dev/null || echo 0) + 1 ))
@@ -49,6 +50,7 @@ case "$mode" in
     pending|passed) echo "a line before the result"; rm "$dir/running"; echo "$mode" ;;
     closed) echo "the pull request is closed, not merged"; rm "$dir/running"; echo closed ;;
     failed) printf 'FAIL TestOne\n\033[2Jcontrol\nsee ` + "````" + `go\n'; rm "$dir/running"; echo failed ;;
+    expired) echo "=== build 101 (PR build): succeeded, expired"; rm "$dir/running"; echo expired ;;
     bad) rm "$dir/running"; echo ok ;;
     empty) rm "$dir/running" ;;
     exit) echo "token ghp_0123456789abcdef" >&2; rm "$dir/running"; echo failed; exit 1 ;;
@@ -396,7 +398,7 @@ func TestCheckBadResults(t *testing.T) {
 	})
 	out := core.out.String()
 	for _, want := range []string{
-		"kiln core: card 1: the check result command's last line is not pending, passed, failed, closed or review: ok\n",
+		"kiln core: card 1: the check result command's last line is not pending, passed, failed, closed, review or expired: ok\n",
 		"kiln core: card 1: the check result command printed nothing\n",
 		"kiln core: card 1: the check result command failed: exit status 1: token ghp_0123456789abcdef\n",
 		"kiln core: card 1: the check result command did not end within 200ms\n",
@@ -658,9 +660,11 @@ func TestReadCheck(t *testing.T) {
 		{in: "ann: a comment\r\n\nbob: \x1b\nreview\n", result: checkReview, output: "ann: a comment\n\nbob: \uFFFD"},
 		{in: "ann: a comment\nreview", cut: true, result: checkReview, output: checkCut + "\nann: a comment"},
 		{in: "review", result: checkReview},
-		{in: "Review", failure: "the check result command's last line is not pending, passed, failed, closed or review: Review"},
-		{in: "Closed", failure: "the check result command's last line is not pending, passed, failed, closed or review: Closed"},
-		{in: "Failed", failure: "the check result command's last line is not pending, passed, failed, closed or review: Failed"},
+		{in: "=== build 101 (PR build): succeeded, expired\nexpired\n", result: checkExpired, output: "=== build 101 (PR build): succeeded, expired"},
+		{in: "Expired", failure: "the check result command's last line is not pending, passed, failed, closed, review or expired: Expired"},
+		{in: "Review", failure: "the check result command's last line is not pending, passed, failed, closed, review or expired: Review"},
+		{in: "Closed", failure: "the check result command's last line is not pending, passed, failed, closed, review or expired: Closed"},
+		{in: "Failed", failure: "the check result command's last line is not pending, passed, failed, closed, review or expired: Failed"},
 		{in: " \n", failure: "the check result command printed nothing"},
 		{in: "\xff\x1b\nfailed", result: checkFailed, output: "\uFFFD\uFFFD"},
 	} {
@@ -672,4 +676,156 @@ func TestReadCheck(t *testing.T) {
 	if _, _, failure := readCheck([]byte(strings.Repeat("x", 300)), false); !strings.HasSuffix(failure, ": "+strings.Repeat("x", maxLastLine)+"…") {
 		t.Errorf("a long last line is said as %q", failure)
 	}
+}
+
+// The builds the stand-in's mode expired names, as the core keeps them.
+const expiredOutput = "=== build 101 (PR build): succeeded, expired"
+
+// expiredReason is the reason of the Git host's entry for the stand-in's mode
+// expired.
+var expiredReason = store.ExpiredReason + "\n\n" + fenced(expiredOutput, "text")
+
+// TestCheckExpired moves a card whose builds expired to "needs you", by the
+// Git host, with the builds in the entry, as no send-back and with no run; a
+// second expired changes nothing; and once the command prints anything else
+// the card is back at the Git host by itself, its publication as it was.
+func TestCheckExpired(t *testing.T) {
+	p := newChecking(t)
+	p.checkMode(t, 1, "expired")
+	p.checkMode(t, 2, "expired")
+	p.checkMode(t, 0, "pending")
+	checked := countAt(t, "checked")
+	card := p.published(t)
+	e := newFakeEngine()
+	core := p.start(t, e, 3)
+	last := p.waitFor(t, card, reviewNeedsYou, store.ExpiredReason)
+	if last.Cause != store.CauseHost || last.Reason != expiredReason || last.Run != "" {
+		t.Errorf("the entry is %+v, want the reason\n%s", last, expiredReason)
+	}
+	var pub store.Publication
+	var entries int
+	p.look(t, func(s *store.Store) {
+		if c, _ := s.Card(card); c.SendBacks != 0 {
+			t.Errorf("the card has %d send-backs, want 0", c.SendBacks)
+		}
+		pub, _ = s.Publication(card)
+		h, _ := s.History(card)
+		entries = len(h)
+	})
+	waitUntil(t, "the second check ends", func() bool { return checked.Load() >= 2 })
+	p.look(t, func(s *store.Store) {
+		c, _ := s.Card(card)
+		h, _ := s.History(card)
+		if p.checks(t) == 2 && (c.State != reviewNeedsYou || len(h) != entries) {
+			t.Errorf("after the second check the card is %+v with %d entries, want %d", c, len(h), entries)
+		}
+	})
+	back := p.waitFor(t, card, atHost, store.BuildsBackReason)
+	e.waitTicks(t, 2)
+	core.stop(t)
+	if back.Cause != store.CauseHost || back.Reason != store.BuildsBackReason || back.Run != "" {
+		t.Errorf("the entry is %+v", back)
+	}
+	p.look(t, func(s *store.Store) {
+		if now, err := s.Publication(card); err != nil || now != pub {
+			t.Errorf("the publication is %+v (%v), was %+v", now, err, pub)
+		}
+		h, _ := s.History(card)
+		var reasons []string
+		for _, e := range h[entries-1:] {
+			reasons = append(reasons, e.Reason)
+		}
+		if !slices.Equal(reasons, []string{expiredReason, store.BuildsBackReason}) {
+			t.Errorf("the last entries' reasons are %q", reasons)
+		}
+	})
+	if got := e.snapshot().started; slices.Contains(got, card) {
+		t.Errorf("a run started: %v", got)
+	}
+	out := core.out.String()
+	if !strings.Contains(out, "card 1: "+store.ExpiredReason+"\n") || !strings.Contains(out, "card 1: "+store.BuildsBackReason+"\n") || strings.Contains(out, "PR build") {
+		t.Errorf("the core said\n%s", out)
+	}
+}
+
+// TestCheckExpiredThenFailed puts a card whose builds expired back to the
+// Git host when its check then fails, with no send-back, and the next check
+// sends it back to implement by the rule.
+func TestCheckExpiredThenFailed(t *testing.T) {
+	p := newChecking(t)
+	p.checkMode(t, 1, "expired")
+	p.checkMode(t, 2, "failed")
+	p.checkMode(t, 3, "failed")
+	card := p.published(t)
+	e := newFakeEngine()
+	core := p.start(t, e, 3)
+	p.waitFor(t, card, reviewNeedsYou, store.ExpiredReason)
+	p.waitFor(t, card, atHost, store.BuildsBackReason)
+	p.look(t, func(s *store.Store) {
+		if c, _ := s.Card(card); c.SendBacks != 0 {
+			t.Errorf("back at the Git host the card has %d send-backs, want 0", c.SendBacks)
+		}
+	})
+	last := p.waitFor(t, card, implementWaits, store.CheckFailedReason)
+	core.stop(t)
+	if !strings.Contains(last.Reason, "send-back 1 of 2") {
+		t.Errorf("the entry is %+v", last)
+	}
+	p.look(t, func(s *store.Store) {
+		if c, _ := s.Card(card); c.SendBacks != 1 {
+			t.Errorf("the card has %d send-backs, want 1", c.SendBacks)
+		}
+	})
+}
+
+// TestCheckExpiredMoved leaves a card the developer dropped while its builds
+// expired and the check ran: the check's result puts nothing back.
+func TestCheckExpiredMoved(t *testing.T) {
+	p := newChecking(t)
+	p.checkMode(t, 1, "expired")
+	p.checkMode(t, 2, "gate")
+	checked := countAt(t, "checked")
+	card := p.published(t)
+	e := newFakeEngine()
+	core := p.start(t, e, 3)
+	p.waitFor(t, card, reviewNeedsYou, store.ExpiredReason)
+	waitUntil(t, "the check waits", func() bool { return p.exists("waiting") })
+	p.look(t, func(s *store.Store) {
+		if _, err := s.Decide(card, store.Drop, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	write(t, p.check, map[string]string{"gate": "pending"})
+	waitUntil(t, "the check ends", func() bool { return checked.Load() >= 2 })
+	e.waitTicks(t, 2)
+	core.stop(t)
+	p.waitFor(t, card, closed, store.DroppedReason)
+	p.look(t, func(s *store.Store) {
+		h, _ := s.History(card)
+		for _, e := range h {
+			if e.Reason == store.BuildsBackReason {
+				t.Errorf("an entry of builds back: %+v", e)
+			}
+		}
+	})
+}
+
+// TestCheckExpiredMerged closes a card as merged when its builds are reported
+// expired for a change that is in main already: the merge wins.
+func TestCheckExpiredMerged(t *testing.T) {
+	p := newChecking(t)
+	card := p.published(t)
+	r := p.start(t, newFakeEngine(), 3)
+	p.waitFor(t, card, atHost, "published as ")
+	r.stop(t)
+	commit := gitIn(t, p.cfg.Repo, "rev-parse", "refs/kiln/publish/card-1")
+	gitIn(t, p.cfg.Repo, "push", "--quiet", "origin", commit+":refs/heads/main")
+	p.look(t, func(s *store.Store) {
+		c := &core{Config: p.cfg, store: s, out: io.Discard, errOut: io.Discard}
+		if err := c.checkExpired(t.Context(), c.own(), card, commit, expiredOutput); err != nil {
+			t.Fatal(err)
+		}
+		c.followers.Wait()
+	})
+	p.waitFor(t, card, closed, store.MergedReason)
 }

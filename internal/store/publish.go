@@ -35,6 +35,15 @@ const (
 	// ClosedReason is the reason of a card whose pull request the Git host
 	// closed without a merge, which then needs you.
 	ClosedReason = "its pull request was closed without a merge"
+	// ExpiredReason begins the reason of a card whose pull request's blocking
+	// builds expired, which moves it from the Git host to "needs you",
+	// followed by an empty line and the builds named as a fenced block. Kiln
+	// queues no build: the developer does, on the Git host.
+	ExpiredReason = "the pull request's builds expired because main moved; queue them on the Git host"
+	// BuildsBackReason is the reason of the Git host's entry that puts a card
+	// whose builds expired back to the Git host, once the check result command
+	// prints anything but expired.
+	BuildsBackReason = "its pull request's builds are no longer expired"
 	// ReviewReason begins the reason of a card that a reviewer's feedback on
 	// its pull request moved from the Git host to "needs you", followed, when
 	// the check result command printed any, by an empty line and the feedback
@@ -82,6 +91,14 @@ func Feedback(s State, cause Cause, reason string) bool {
 	return s == (State{Review, Developer}) && cause == CauseHost && strings.HasPrefix(reason, ReviewReason)
 }
 
+// BuildsExpired says whether a card's last entry, of the state, the cause and
+// the reason, left it under "needs you" because its pull request's builds
+// expired. It is told by the cause host and the reason's start, which the
+// builds follow.
+func BuildsExpired(s State, cause Cause, reason string) bool {
+	return s == (State{Review, Developer}) && cause == CauseHost && strings.HasPrefix(reason, ExpiredReason)
+}
+
 // UnchangedReason begins the reason of a card whose implement run finished and
 // changed nothing, followed by "; " and the run's own words.
 const UnchangedReason = "the run changed nothing"
@@ -109,6 +126,7 @@ func readFacts(q querier, card int64) (Facts, error) {
 		f.PublishFailed = PublishFailed(e.State, e.Cause, reason.String)
 		f.PullClosed = PullClosed(e.State, e.Cause, reason.String)
 		f.Feedback = Feedback(e.State, e.Cause, reason.String)
+		f.Expired = BuildsExpired(e.State, e.Cause, reason.String)
 		f.Unchanged = Unchanged(e.State, e.Cause, reason.String)
 	case !errors.Is(err, sql.ErrNoRows):
 		return Facts{}, err
@@ -192,6 +210,34 @@ func (s *Store) Publishing(repo string) ([]int64, error) {
 func (s *Store) AtHost(repo string) (map[int64]string, error) {
 	rows, err := s.db.Query(`SELECT cards.id, publishes.commit_id FROM cards JOIN publishes ON publishes.card = cards.id
 		WHERE cards.stage = ? AND cards.waits_for = ? AND publishes.address IS NOT NULL AND cards.repo = ?`, Review, Host, repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var commit sql.NullString
+		if err := rows.Scan(&id, &commit); err != nil {
+			return nil, err
+		}
+		out[id] = commit.String
+	}
+	return out, rows.Err()
+}
+
+// BuildsExpiredAt lists the cards of the named repo that wait for their
+// pull request's builds: in review, waiting for the developer, whose last
+// entry that is about no proposal is the Git host's of expired builds
+// (BuildsExpired), and whose publication has an address; by ID, with the
+// commits they published.
+func (s *Store) BuildsExpiredAt(repo string) (map[int64]string, error) {
+	rows, err := s.db.Query(`SELECT cards.id, publishes.commit_id FROM cards JOIN publishes ON publishes.card = cards.id
+		JOIN entries ON entries.card = cards.id AND entries.number = (SELECT MAX(number) FROM entries AS l
+			WHERE l.card = cards.id AND l.proposal IS NULL)
+		WHERE cards.stage = ? AND cards.waits_for = ? AND publishes.address IS NOT NULL AND cards.repo = ?
+		AND entries.stage = ? AND entries.waits_for = ? AND entries.cause = ? AND substr(entries.reason, 1, ?) = ?`,
+		Review, Developer, repo, Review, Developer, CauseHost, len(ExpiredReason), ExpiredReason)
 	if err != nil {
 		return nil, err
 	}
@@ -317,6 +363,55 @@ func (s *Store) PullRequestClosed(card int64, commit string) (Card, error) {
 		return Card{}, errors.New("a closed pull request needs a commit")
 	}
 	c, err := s.change(edit{id: card, next: atHost.only(State{Review, Developer}), cause: CauseHost, reason: ClosedReason, always: true,
+		write: func(tx *sql.Tx, card int64) error {
+			_, err := publishedAs(tx, card, commit)
+			return err
+		}})
+	return s.keepIfRefused(card, c, err)
+}
+
+// PullBuildsExpired moves a card that waits for the Git host to review,
+// waiting for the developer, by the Git host, with the reason, which begins
+// with ExpiredReason, because every blocking build its pull request still
+// needs for the commit has expired. It is no send-back: the number of
+// send-backs stays as it is, and the publication, its feedback_since
+// included, is not changed. In the same transaction the card's publication
+// must still have the commit and an address; a card that is no longer at the
+// Git host, or whose publication has another commit or none, is refused with
+// ErrRefused, nothing is written, and the card is returned as it is.
+func (s *Store) PullBuildsExpired(card int64, commit, reason string) (Card, error) {
+	if commit == "" || !strings.HasPrefix(reason, ExpiredReason) {
+		return Card{}, errors.New("expired builds need a commit and a reason of expired builds")
+	}
+	c, err := s.change(edit{id: card, next: atHost.only(State{Review, Developer}), cause: CauseHost, reason: reason, always: true,
+		write: func(tx *sql.Tx, card int64) error {
+			_, err := publishedAs(tx, card, commit)
+			return err
+		}})
+	return s.keepIfRefused(card, c, err)
+}
+
+// PullBuildsBack puts a card whose builds expired back to the Git host, by
+// the Git host, with the reason BuildsBackReason, once the check result
+// command for the commit prints anything but expired. The move is made only
+// while, in the same transaction, the card is in review waiting for the
+// developer, its last entry that is about no proposal is the Git host's of
+// expired builds (Facts.Expired), and its publication has the commit and an
+// address; otherwise it is refused with ErrRefused, nothing is written, and
+// the card is returned as it is. The publication, its mark included, stays.
+func (s *Store) PullBuildsBack(card int64, commit string) (Card, error) {
+	if commit == "" {
+		return Card{}, errors.New("builds back need a commit")
+	}
+	needsYou := State{Review, Developer}
+	c, err := s.change(edit{id: card, cause: CauseHost, reason: BuildsBackReason, always: true,
+		next: func(from State, f Facts) (State, error) {
+			if from != needsYou || !f.Expired {
+				return State{}, fmt.Errorf("%w: card %d is in %s waiting for %s, its builds expired: %v",
+					ErrRefused, card, from.Stage, from.WaitsFor, f.Expired)
+			}
+			return atHost, nil
+		},
 		write: func(tx *sql.Tx, card int64) error {
 			_, err := publishedAs(tx, card, commit)
 			return err

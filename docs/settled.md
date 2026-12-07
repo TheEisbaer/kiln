@@ -231,6 +231,12 @@ A line says what was settled and ends with the date in brackets, for example (20
   - The Azure Pipelines agent keeps at most 10 error issues per record.
   - A build with no failed task prints as before (2026-12-07).
 
+- Decided by the developer on 2026-12-07: when a pull request's blocking builds have expired, Kiln only tells the developer. It queues no build and touches no policy, since the build policies and their triggers are the team's shared setup on the Git host (2026-12-07).
+- The shipped check result command for Azure DevOps prints `expired` when no blocking build is rejected or still to come, and at least one is expired: for the published commit, with status `queued` and `context.isExpired` true.
+  - Before that line, each expired build is named, read with `az pipelines build show`, as `=== build <id> (<pipeline>): <result>, expired`.
+  - A build for another commit, or a running one, is pending, whatever its flag. An approved one beside an expired one gives `expired`.
+  - The order is `closed`, `review`, `failed`, `pending`, `expired`, `passed` (2026-12-07).
+
 ## ADR 0028: Human review feedback comes to the developer first
 
 - A card at the Git host whose check result command prints `closed` for the published commit goes to review, needing you, by the Git host, with the reason `its pull request was closed without a merge`. It is not a send-back and leaves the number of send-backs as it is, and Kiln does not drop the card (ADR 0011). The core first brings `main` up to date, and a change that is in `main` already closes the card as merged instead. The move is made only while the card is at the Git host and its publication still has that commit and an address, checked in the transaction that writes; otherwise nothing is written, as for a failed check. The card has the moves of review needing you, and with a publish command `publish` as well, which writes the publication anew with the branch kept, so the publish command opens a new pull request on the same branch (2026-11-26).
@@ -268,6 +274,15 @@ A line says what was settled and ends with the date in brackets, for example (20
 
   The comments read at send-back are sorted the same way. The text is `feedbackAsk` in `internal/tick/tick.go`, and a run told no feedback is not told it (2026-12-07).
 - That run's report ends with `## Per comment`: for each comment its author, file and line as given, what was done (changed, not changed with the reason, or the developer's), and a reply of one to three sentences that the developer can post as it is. Rule 1 holds: the run posts nothing, and the replies are the developer's (2026-12-07).
+
+- On `expired` for the commit still published, the card goes from the Git host to review, waiting for the developer, by the Git host. The reason is `the pull request's builds expired because main moved; queue them on the Git host`, and the builds follow, fenced as `text`, after an empty line.
+  - It is not a send-back, and its publication and mark stay.
+  - The core first brings `main` up to date, and a change already in `main` closes the card as merged.
+  - The move is made only while the card is at the Git host and its publication has that commit and an address, checked in the transaction that writes (2026-12-07).
+- Such a card is checked as one at the Git host is. Any other result of the command puts it back at the Git host, by the Git host, with the reason `its pull request's builds are no longer expired`, and the next check acts on what it then reads. A failure of the command changes nothing.
+  - The move back is made only while the card's last entry is the expired one and its publication has that commit and an address, checked in the transaction that writes.
+  - From there the developer has `send-back`, `to-spec` and `drop`, and no `again`, `to-host` or `publish` (2026-12-07).
+- `expired` from the read on a send-back after feedback changes nothing and is said nowhere, as `pending`, `passed` and `failed` are (2026-12-07).
 
 ## ADR 0029: Every run has three ceilings, and a run that hits one is not retried
 
@@ -473,6 +488,8 @@ A line says what was settled and ends with the date in brackets, for example (20
 - An entry about a proposal changes no card. It carries the card's state as it is, writes neither the card's row nor `since`, and every reader of a card's last entry passes over it: the retry, the note a run is told, a failed publishing, a dropped predecessor and the board. A card written from a proposal is a card written, not an intervention, and a dismiss counts on no card (2026-11-24).
 - The developer's notes since an approval are state as well: one row each in `corrections`, written in the move's transaction with the run of the approved spec, and the core never reads them from the history (rule 3). Only the migration to version 19 read the history, once, to fill them for the cards that were there (2026-11-26).
 - Rule 3, that the history is never read to decide what to do, now reads the entry before the last one in one case: whether the core runs the check result command again on a send-back to implement after a reviewer's feedback (ADR 0028) is decided from the card's last two entries that are about no proposal, with no store version (2026-11-27).
+
+- The Git host's entry of expired builds counts as one intervention on its card, since the developer then queues the builds on the Git host, where the core does not see the move (ADR 0007). The way back, an entry of the Git host, counts none (2026-12-07).
 
 ## ADR 0043: A card stores its stage and what it waits for; a run is in flight or has ended in one of four ways
 

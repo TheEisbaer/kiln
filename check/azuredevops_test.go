@@ -382,6 +382,14 @@ func build(status, commit string, blocking bool, kind string) obj {
 		"context":       obj{"buildId": 101, "lastMergeSourceCommitId": commit}}
 }
 
+// buildOf is a blocking build policy's evaluation with a build id and the
+// context's isExpired flag.
+func buildOf(status string, id int, commit string, expired bool) obj {
+	return obj{"status": status,
+		"configuration": obj{"isBlocking": true, "type": obj{"displayName": "Build"}},
+		"context":       obj{"buildId": id, "lastMergeSourceCommitId": commit, "isExpired": expired}}
+}
+
 // adoSince is the feedback mark of the check result command's tests.
 const adoSince = "2026-11-26T10:00:00Z"
 
@@ -561,6 +569,84 @@ func TestAzureDevOpsCheckResult(t *testing.T) {
 			e.answerJSON("build-101", obj{"definition": obj{"name": "PR build"}, "result": "failed"})
 			e.answerJSON("timeline-101", obj{"records": nil})
 			expect(t, e.check(), 0, "=== build 101 (PR build): failed, no task failed\n"+fmt.Sprintf(summary, "failed"))
+		})
+	})
+
+	t.Run("expired", func(t *testing.T) {
+		world := func(t *testing.T, policies ...any) *ado {
+			e := checkWorld(t)
+			e.answerJSON("policy-17", policies)
+			e.answerJSON("build-101", obj{"definition": obj{"name": "PR build"}, "result": "succeeded"})
+			e.answerJSON("build-102", obj{"definition": obj{"name": "Lint"}, "result": "succeeded"})
+			return e
+		}
+		other := strings.Repeat("cd", 20)
+
+		t.Run("both expired", func(t *testing.T) {
+			e := world(t, buildOf("queued", 101, adoCommit, true), buildOf("queued", 102, adoCommit, true))
+			expect(t, e.check(), 0, "=== build 101 (PR build): succeeded, expired\n=== build 102 (Lint): succeeded, expired\nexpired\n")
+			allowed := []string{"extension show", "repos pr list", "devops invoke", "repos pr policy list", "pipelines build show"}
+			for _, c := range e.calls() {
+				known := false
+				for _, a := range allowed {
+					if strings.HasPrefix(strings.Join(c, " "), a) {
+						known = true
+					}
+				}
+				if !known || has(c, "queue") || (len(c) > 1 && c[0] == "devops" && has(c, "--http-method")) {
+					t.Errorf("az was called with %q", c)
+				}
+			}
+		})
+		t.Run("one running", func(t *testing.T) {
+			e := world(t, buildOf("queued", 101, adoCommit, true), buildOf("running", 102, adoCommit, false))
+			expect(t, e.check(), 0, "pending\n")
+		})
+		t.Run("one failed", func(t *testing.T) {
+			e := world(t, buildOf("queued", 101, adoCommit, true), buildOf("rejected", 102, adoCommit, false))
+			e.answerJSON("build-102", obj{"definition": obj{"name": "Lint"}, "result": "failed"})
+			e.answerJSON("timeline-102", obj{"records": []any{obj{"type": "Task", "result": "failed", "name": "Lint", "log": obj{"id": 7},
+				"issues": []any{obj{"type": "error", "message": "2 problems"}}}}})
+			e.answerJSON("logs-102-7", obj{"count": 1, "value": []any{"2026-11-26T10:00:00.1234567Z a.go:3: unused"}})
+			r := e.check()
+			expect(t, r, 0, "=== build 102 (Lint), failed task: Lint\na.go:3: unused\n"+
+				"=== what failed:\n- build 102 (Lint), Lint: 2 problems\nfailed\n")
+			if strings.Contains(r.stdout, "101") || e.call("pipelines", "build", "show", "--organization", "https://dev.azure.com/org", "--project", adoProjectID, "--id", "101") != nil {
+				t.Errorf("the expired build was read or named: %q", r.stdout)
+			}
+		})
+		t.Run("one approved", func(t *testing.T) {
+			e := world(t, buildOf("approved", 102, adoCommit, false), buildOf("queued", 101, adoCommit, true))
+			expect(t, e.check(), 0, "=== build 101 (PR build): succeeded, expired\nexpired\n")
+		})
+		t.Run("running with the flag", func(t *testing.T) {
+			e := world(t, buildOf("running", 101, adoCommit, true))
+			expect(t, e.check(), 0, "pending\n")
+		})
+		t.Run("another commit with the flag", func(t *testing.T) {
+			e := world(t, buildOf("queued", 101, other, true))
+			expect(t, e.check(), 0, "pending\n")
+		})
+		t.Run("queued without the flag", func(t *testing.T) {
+			e := world(t, buildOf("queued", 101, adoCommit, false))
+			expect(t, e.check(), 0, "pending\n")
+			p := build("queued", adoCommit, true, "Build")
+			p["context"].(obj)["isExpired"] = "true"
+			e.answerJSON("policy-17", []any{p})
+			expect(t, e.check(), 0, "pending\n")
+		})
+		t.Run("feedback", func(t *testing.T) {
+			e := world(t, buildOf("queued", 101, adoCommit, true), buildOf("queued", 102, adoCommit, true))
+			e.answerJSON("threads-17", threads(thread("2026-11-26T10:00:01Z", comment(adoReviewer, "Ada Reviewer", "2026-11-26T10:00:01Z", "Hm."))))
+			expect(t, e.check(), 0, "=== Ada Reviewer, 2026-11-26T10:00:01Z\nHm.\nreview\n")
+		})
+		t.Run("a failing build show", func(t *testing.T) {
+			e := world(t, buildOf("queued", 101, adoCommit, true))
+			e.refuse("build-101", "ERROR: Please run 'az login' to setup account.")
+			r := e.check()
+			if r.code != 2 || r.stdout != "" || !strings.Contains(r.stderr, "build 101") {
+				t.Errorf("exit %d, standard output %q, standard error %q; want exit 2, nothing and build 101", r.code, r.stdout, r.stderr)
+			}
 		})
 	})
 

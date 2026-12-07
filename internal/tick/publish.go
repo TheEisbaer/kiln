@@ -271,6 +271,7 @@ func (c *core) atHostRound(ctx context.Context, fetch map[string]bool) error {
 		repo      settings.Repo
 		toPublish []int64
 		published map[int64]string
+		waiting   map[int64]string // the cards that wait for their expired builds
 		fetched   bool
 	}
 	// The rounds of every repo that needs one are started first, and then
@@ -291,8 +292,12 @@ func (c *core) atHostRound(ctx context.Context, fetch map[string]bool) error {
 		if err != nil {
 			return err
 		}
+		waiting, err := c.store.BuildsExpiredAt(r.Name)
+		if err != nil {
+			return err
+		}
 		needed := fetch[r.Name] || len(toPublish) > 0 || len(published) > 0
-		s := side{repo: r, toPublish: toPublish, published: published, fetched: needed || (r.Own && c.update.launched)}
+		s := side{repo: r, toPublish: toPublish, published: published, waiting: waiting, fetched: needed || (r.Own && c.update.launched)}
 		if s.fetched {
 			done := c.startRound(ctx, r)
 			if needed {
@@ -324,7 +329,7 @@ func (c *core) atHostRound(ctx context.Context, fetch map[string]bool) error {
 		}
 	}
 	for _, s := range sides {
-		c.startCheckers(ctx, s.repo, s.published)
+		c.startCheckers(ctx, s.repo, s.published, s.waiting)
 	}
 	c.checkUpdate(ctx, moved)
 	for _, s := range sides {

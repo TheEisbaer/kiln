@@ -455,7 +455,8 @@ func TestCheckReviewSendBackLater(t *testing.T) {
 
 // TestCheckReviewSendBackLaterFails tells the run only the first block when the
 // second read fails, is over its limit, prints closed, or prints a result
-// that is no comment: the error output says so once, except for passed.
+// that is no comment: the error output says so once, except for passed and
+// expired.
 func TestCheckReviewSendBackLaterFails(t *testing.T) {
 	const said = "kiln core: card 1: the comments since Kiln's first look are not read, so the implement run is told only the feedback read then: "
 	for _, tc := range []struct{ mode, why string }{
@@ -463,6 +464,7 @@ func TestCheckReviewSendBackLaterFails(t *testing.T) {
 		{"sleep", "the check result command did not end within 100ms"},
 		{"closed", "the check result command printed closed"},
 		{"passed", ""},
+		{"expired", ""},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			p := newChecking(t)

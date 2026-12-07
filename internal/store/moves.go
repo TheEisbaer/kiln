@@ -41,8 +41,9 @@ const MaxNote = 16 << 10
 // Facts are what the table of moves looks at besides a card's state: whether
 // the card has a run in flight; whether the core has a publish command;
 // whether the card's last entry is a publishing that failed (PublishFailed), a
-// pull request closed without a merge (PullClosed), or a reviewer's feedback
-// on its pull request (Feedback);
+// pull request closed without a merge (PullClosed), a reviewer's feedback
+// on its pull request (Feedback), or its pull request's builds expired
+// (Expired);
 // whether the card has a pull request's address, kept by its publishing; and
 // its predecessors that are not done, Open, and those that were dropped,
 // Dropped, each in ID order (ADR 0010); and, for a card in the backlog, what
@@ -62,6 +63,7 @@ type Facts struct {
 	PublishFailed bool
 	PullClosed    bool
 	Feedback      bool
+	Expired       bool
 	Published     bool
 	Open          []int64
 	Dropped       []int64
@@ -115,8 +117,9 @@ func feedback(f Facts) bool { return f.Feedback }
 
 // notFeedback is the condition of again from review, needing you: running the
 // review again is not one of ADR 0028's moves, and a review run would not see
-// the reviewer's comments.
-func notFeedback(f Facts) bool { return !f.Feedback }
+// the reviewer's comments; nor would it queue the builds of a card whose
+// pull request's builds expired.
+func notFeedback(f Facts) bool { return !f.Feedback && !f.Expired }
 
 // moves is the table of the developer's moves, the only ones Decide makes. A
 // card whose review passed waits in review for the developer's approval:
@@ -132,7 +135,10 @@ func notFeedback(f Facts) bool { return !f.Feedback }
 // only for a card without a run in flight (see Decide), and at the Git host
 // only as the moves from there. A card that needs you because a reviewer
 // commented on its pull request (ADR 0028) is sent back to implement or to
-// spec, dropped, or put back to the Git host, with no again. Start takes a card in the backlog to a spec
+// spec, dropped, or put back to the Git host, with no again. A card that
+// needs you because its pull request's builds expired is sent back to
+// implement or to spec, or dropped, and the core puts it back to the Git host
+// by itself once the builds run. Start takes a card in the backlog to a spec
 // run, or queues it while a predecessor is not done (see DecideWith).
 var moves = append([]move{
 	{Start, State{Backlog, Developer}, State{Spec, Run}, NoNote, nil},

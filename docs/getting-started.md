@@ -250,7 +250,7 @@ last=$(KILN_COMMIT=$(git -C "$KILN/team.git" rev-parse main) KILN_SINCE=1970-01-
 echo "$last"
 ```
 
-**On another Git host**, write the two commands yourself, keep them outside every repo, and set `PUBLISH` and `CHECK_RESULT` to them; leave `WORK_ITEM` empty unless your command links work items. The publish command gets the card's commit and branch, pushes it and prints the pull request's address last. The check result command gets a commit and prints `pending`, `passed`, `failed`, `closed` or `review` last. Their contracts are `--publish-command` and `--check-result-command` in README's [Starting it](../README.md#starting-it).
+**On another Git host**, write the two commands yourself, keep them outside every repo, and set `PUBLISH` and `CHECK_RESULT` to them; leave `WORK_ITEM` empty unless your command links work items. The publish command gets the card's commit and branch, pushes it and prints the pull request's address last. The check result command gets a commit and prints `pending`, `passed`, `failed`, `closed`, `review` or `expired` last. Their contracts are `--publish-command` and `--check-result-command` in README's [Starting it](../README.md#starting-it).
 
 ## 8. The settings file
 
