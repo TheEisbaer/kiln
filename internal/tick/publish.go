@@ -830,6 +830,25 @@ func markedFiles(ctx context.Context, repo, commit string, card int64) ([]string
 	return files, nil
 }
 
+// unmarkedFiles are the files, of those that collide in a merge, that the
+// merge's tree or commit holds no line of Kiln's conflict markers for the card
+// in, in their order: a binary file both sides changed, a file one side
+// changed and the other removed, or a rename on both sides, of which the merge
+// kept one side and nothing in the file shows it.
+func unmarkedFiles(ctx context.Context, repo, treeish string, card int64, files []string) ([]string, error) {
+	marked, err := markedFiles(ctx, repo, treeish, card)
+	if err != nil {
+		return nil, err
+	}
+	var unmarked []string
+	for _, f := range files {
+		if !slices.Contains(marked, f) {
+			unmarked = append(unmarked, f)
+		}
+	}
+	return unmarked, nil
+}
+
 // commitTree makes a commit of a tree on the parents, by Kiln, with the
 // message, dated from the latest of the commits dated from, so that the same
 // commit made again from the same commits is the same.

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"slices"
 	"strings"
 
 	"github.com/TheEisbaer/kiln/internal/run"
@@ -70,16 +69,9 @@ func (c *core) mergeBehind(ctx context.Context, repo settings.Repo, card store.C
 	var unmarked []string
 	merge, files, err := c.mergeMain(ctx, repo, card.ID, tip, main, behindMessage(card.ID), "behind-merge/before-move",
 		func(tree string, files []string) (bool, error) {
-			marked, err := markedFiles(ctx, repo.Copy, tree, card.ID)
-			if err != nil {
-				return false, err
-			}
-			for _, f := range files {
-				if !slices.Contains(marked, f) {
-					unmarked = append(unmarked, f)
-				}
-			}
-			return len(unmarked) == 0, nil
+			var err error
+			unmarked, err = unmarkedFiles(ctx, repo.Copy, tree, card.ID, files)
+			return len(unmarked) == 0, err
 		})
 	if err != nil {
 		return "", err
