@@ -3,6 +3,7 @@ package run
 import (
 	"archive/tar"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -1052,5 +1053,108 @@ func TestLongLine(t *testing.T) {
 	if s, err := readEventsUpTo(io.MultiReader(strings.NewReader(first), io.LimitReader(repeated('x'), 4*limit)), nil, limit); err != nil ||
 		s.model == "" || s.tooLong != 1 {
 		t.Errorf("a long line at the end: %+v, %v", s, err)
+	}
+}
+
+// TestResumeCheckedAtEveryPlacing checks, through Carry, that a session
+// placed again into a container in the store that never started is checked by
+// Resumable as a first start is: a record that was replaced by one Resumable
+// refuses places nothing.
+func TestResumeCheckedAtEveryPlacing(t *testing.T) {
+	defer func(m int64) { maxSession = m }(maxSession)
+	maxSession = 1000
+
+	reg := func(name, data string) tarFile {
+		return tarFile{hdr: tar.Header{Typeflag: tar.TypeReg, Name: name, Mode: 0o600, Size: int64(len(data))}, data: data}
+	}
+	dir := func(name string) tarFile {
+		return tarFile{hdr: tar.Header{Typeflag: tar.TypeDir, Name: name, Mode: 0o700}}
+	}
+	good := []tarFile{dir("projects/"), dir("projects/-work/"), reg("projects/-work/"+testSession+".jsonl", "{}\n")}
+	with := func(extra tarFile) []tarFile { return append(slices.Clone(good), extra) }
+
+	repo, commit := bareRepo(t, map[string]string{"README.md": "read me\n"})
+	for _, c := range []struct {
+		what  string
+		files []tarFile // nil: no session.tar
+		ok    bool
+	}{
+		{what: "a good record", files: good, ok: true},
+		{what: "settings.json", files: with(reg("settings.json", "{}"))},
+		{what: "a symlink", files: with(tarFile{hdr: tar.Header{Typeflag: tar.TypeSymlink, Name: "projects/-work/link", Linkname: "/etc/passwd", Mode: 0o777}})},
+		{what: "over the bound", files: with(reg("projects/-work/big", strings.Repeat("x", 1000)))},
+		{what: "no session.tar"},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			dir := t.TempDir()
+			writeIn(t, dir, "i.md", "Do it.\n", 0o644)
+			runs := filepath.Join(dir, "runs")
+			var before []byte
+			if c.files != nil {
+				before = writeTar(t, c.files)
+				writeIn(t, runs, "run0/session.tar", string(before), 0o644)
+			}
+			in := Inputs{Repo: repo, Commit: commit, Branch: "kiln/card-1", ID: "run1", Instruction: filepath.Join(dir, "i.md"),
+				Runs: runs, Image: "kiln-run", Proxy: "kiln-proxy", Model: "claude-haiku-5-5", Effort: "low"}
+			r, err := check(t.Context(), in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			labels := r.labels()
+			labels["kiln.run"] = "run1"
+			labels["kiln.resume-run"] = "run0"
+			labels["kiln.resume-session"] = testSession
+			lj, _ := json.Marshal(labels)
+			bin := t.TempDir()
+			log := filepath.Join(bin, "log")
+			placed := filepath.Join(bin, "placed.tar")
+			script := `#!/bin/sh
+echo "$*" >> '` + log + `'
+case "$1" in
+ps) printf 'c0ffee\tkiln-run-run1\tcreated\trun1\np0\tkiln-proxy\trunning\t1\n' ;;
+inspect)
+  case "$*" in
+  *--format*) echo '{"kiln-run-run1":{}}' ;;
+  *) echo '[{"State":{"Status":"created"},"Config":{"Labels":` + strings.ReplaceAll(string(lj), "'", "") + `}}]' ;;
+  esac ;;
+network) printf 'n0\tkiln-run-run1\trun1\n' ;;
+cp) cat > '` + placed + `'; exit 1 ;;
+esac
+`
+			writeIn(t, bin, "docker", script, 0o755)
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+			_, err = Carry(t.Context(), in, nil, io.Discard)
+			data, _ := os.ReadFile(log)
+			calls := string(data)
+			if c.ok {
+				if err == nil || errors.Is(err, ErrNotResumable) {
+					t.Fatalf("Carry: %v, want the error of the fake cp", err)
+				}
+				var names []string
+				tr := tar.NewReader(bytes.NewReader([]byte(readAll(t, placed))))
+				for h, e := tr.Next(); e == nil; h, e = tr.Next() {
+					names = append(names, h.Name)
+				}
+				if !slices.Contains(names, "home/kiln/.claude/projects/-work/"+testSession+".jsonl") {
+					t.Errorf("placed %q, want the session's transcript", names)
+				}
+				return
+			}
+			if !errors.Is(err, ErrNotResumable) || !strings.Contains(err.Error(), "run0") {
+				t.Errorf("Carry: %v, want a refusal that wraps ErrNotResumable and names run0", err)
+			}
+			if strings.Contains(calls, "cp ") || strings.Contains(calls, "rm ") {
+				t.Errorf("docker is called with\n%s\nwant no cp and no rm", calls)
+			}
+			if _, err := os.Stat(placed); err == nil {
+				t.Error("a tar is placed")
+			}
+			if c.files != nil {
+				if got := readAll(t, filepath.Join(runs, "run0", "session.tar")); got != string(before) {
+					t.Error("the earlier record changed")
+				}
+			}
+		})
 	}
 }
