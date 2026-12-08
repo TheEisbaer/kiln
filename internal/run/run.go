@@ -363,6 +363,11 @@ type Verdict struct {
 	// Resumed is the session the run resumed, from its record, whichever
 	// core started it; nil for a run that started a fresh session.
 	Resumed *Resume
+	// BeforeInit is true when the run's record has an empty model_seen:
+	// Claude Code ended before system/init, as it does at once on a session
+	// it cannot read (ADR 0053). A verdict made up without a record has it
+	// false.
+	BeforeInit bool
 }
 
 // Changed reports whether the run's work was saved as a commit.
@@ -433,11 +438,17 @@ func Carry(ctx context.Context, in Inputs, starting func() error, notes io.Write
 	if err != nil {
 		return Verdict{}, err
 	}
-	cost, session := rec.cost()
 	document := rec.Ending.OOMKilled && in.Document != "" && documentWhole(in.Runs, in.ID, in.Document)
+	return verdictOf(rec, document), nil
+}
+
+// verdictOf is the verdict of a run's record; document is whether the stage's
+// document is there and whole, for a run killed for memory.
+func verdictOf(rec *record, document bool) Verdict {
+	cost, session := rec.cost()
 	return Verdict{Finished: rec.status(document) == 0, Refused: rec.refused(), Reason: rec.reason(document),
 		Hosts: rec.Hosts, WayOutGone: rec.WayOut == wayOutGone, Saved: rec.Saved,
-		Cost: cost, Session: session, Resumed: rec.Inputs.Resume}, nil
+		Cost: cost, Session: session, Resumed: rec.Inputs.Resume, BeforeInit: rec.ModelSeen == ""}
 }
 
 // With stored, the run is known to be in the store once starting has

@@ -72,7 +72,8 @@ type fakeEngine struct {
 	builds      []seal.Program       // the calls of Build
 	buildFails  bool                 // whether a build fails
 	// The outcomes of a card's runs, taken in order, one per run: "fail",
-	// "oom", "refused" or "finish"; then as fail and saves say. outcome is the
+	// "oom", "refused", "noinit" (ended before system/init, as a resume that
+	// Claude Code cannot read does) or "finish"; then as fail and saves say. outcome is the
 	// outcome each run was given, by the run's ID, the same for every verdict
 	// of one run.
 	outcomes map[int64][]string
@@ -762,6 +763,8 @@ func (e *fakeEngine) outcomeVerdict(in run.Inputs) run.Verdict {
 		return run.Verdict{Reason: "exit 137, killed for memory, no result, not saved", Saved: "not saved"}
 	case "refused":
 		return run.Verdict{Refused: true, Reason: "the upstream refused the Claude credential (401), 23 turns, $1.5000, not saved", Saved: "not saved"}
+	case "noinit":
+		return run.Verdict{BeforeInit: true, Reason: "exit 1, result error_during_execution, 0 turns, $0.0000, not saved", Saved: "not saved"}
 	case "", "finish":
 	default:
 		panic("no outcome " + outcome)

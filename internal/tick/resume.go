@@ -14,40 +14,45 @@ import (
 // most (ADR 0053, rule 4).
 const maxResumedSendBacks = 3
 
-// choice is what the tick decided for an implement run: the session it
-// resumes, or nil, and why it starts fresh when it could have resumed. Both
+// choice is what the tick decided for an implement or a spec run: the session
+// it resumes, or nil, and why it starts fresh when it could have resumed. Both
 // are zero for a run that has nothing to resume, such as the first implement
-// run after an approval, and for every spec and review run.
+// run after an approval or a card's first spec run, and for every review run.
 type choice struct {
 	resume *run.Resume
 	why    string
 }
 
-// sessionFor decides which session the card's run self resumes (ADR 0053). Only
-// an implement run resumes: the session of the card's newest implement run
-// that finished and is newer than every spec run of the card, the candidate.
-// It starts fresh, saying why, when an implement run after the candidate did
-// not finish, when the card was sent back maxResumedSendBacks times or more,
-// when the store has no session of the candidate, or when its record cannot
-// be resumed (run.Resumable). The rules come before the facts, so the why
-// given is the one that decides. It reads the store and the candidate's
-// session.tar's headers, and writes nothing.
+// sessionFor decides which session the card's run self resumes (ADR 0053).
+// An implement run and a spec run resume; a review run never does. The
+// candidate of an implement run is the card's newest implement run that
+// finished and is newer than every spec run of the card; that of a spec run
+// is the card's newest spec run that finished, whatever ran after it, so a
+// spec run after a send-back to spec resumes too. A spec run that ended
+// without a spec it could read, or without the web, finished all the same. It
+// starts fresh, saying why, when a run of its stage after the candidate did
+// not finish, when an implement run's card was sent back maxResumedSendBacks
+// times or more (spec has no such bound, rule 5), when the store has no
+// session of the candidate, or when its record cannot be resumed
+// (run.Resumable). The rules come before the facts, so the why given is the
+// one that decides. It reads the store and the candidate's session.tar's
+// headers, and writes nothing.
 func (c *core) sessionFor(card store.Card, self string) (choice, error) {
-	if card.Stage != store.Implement {
+	if card.Stage != store.Implement && card.Stage != store.Spec {
 		return choice{}, nil
 	}
 	runs, err := c.store.Runs(card.ID)
 	if err != nil {
 		return choice{}, err
 	}
-	var after []store.RunAt // the implement runs after the newest spec run
+	var after []store.RunAt // the runs of the card's stage that count
 	for _, r := range runs {
 		switch {
 		case r.ID == self:
-		case r.Stage == store.Spec:
-			after = nil
-		case r.Stage == store.Implement:
+		case r.Stage == card.Stage:
 			after = append(after, r)
+		case r.Stage == store.Spec:
+			after = nil // an implement run's list starts again at every spec run
 		}
 	}
 	at := -1
@@ -64,9 +69,9 @@ func (c *core) sessionFor(card store.Card, self string) (choice, error) {
 		return choice{why: run.Printable(fmt.Sprintf(format, a...))}, nil
 	}
 	if at < len(after)-1 {
-		return fresh("the newest implement run %s did not finish", after[len(after)-1].ID)
+		return fresh("the newest %s run %s did not finish", card.Stage, after[len(after)-1].ID)
 	}
-	if card.SendBacks >= maxResumedSendBacks {
+	if card.Stage == store.Implement && card.SendBacks >= maxResumedSendBacks {
 		return fresh("the card was sent back %d times", card.SendBacks)
 	}
 	session := candidate.Cost.Session
@@ -91,13 +96,18 @@ func (ch choice) startWords() string {
 	return ""
 }
 
-// resumeSuffix ends the entry of an implement run whose verdict came from its
-// record: what the record says it resumed, whichever core started it, or else
-// why it started fresh, from the choice made now. A run whose record names no
+// resumeSuffix ends the entry of an implement or a spec run whose verdict
+// came from its record: what the record says it resumed, whichever core
+// started it, or else why it started fresh, from the choice made now. A run whose record names no
 // session while the choice now would resume was started by a core from
-// before resuming, so it only says that it started fresh.
-func (c *core) resumeSuffix(card store.Card, self string, resumed *run.Resume) (string, error) {
-	if resumed != nil {
+// before resuming, so it only says that it started fresh. A resumed run that
+// ended before system/init (beforeInit) says that the session could not be
+// resumed.
+func (c *core) resumeSuffix(card store.Card, self string, resumed *run.Resume, beforeInit bool) (string, error) {
+	switch {
+	case resumed != nil && beforeInit:
+		return "; the session of run " + resumed.Run + " could not be resumed", nil
+	case resumed != nil:
 		return "; resumed the session of run " + resumed.Run + ", whose cost the result includes", nil
 	}
 	ch, err := c.sessionFor(card, self)

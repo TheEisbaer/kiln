@@ -125,19 +125,22 @@ const (
 
 // stage is what a run of a card's stage is: its effort, fixed per stage
 // (ADR 0030), the instruction it is told first, the kind of the document it
-// writes, and whether its working tree is saved.
+// writes, whether its working tree is saved, and the instruction it is told
+// first when it resumes its earlier session (ADR 0053), "" for a stage that
+// never resumes.
 type stage struct {
 	effort      string
 	instruction string
 	kind        string
 	save        bool
+	resumed     string
 }
 
 // stages are the stages a card can wait in for a run.
 var stages = map[store.Stage]stage{
-	store.Spec:      {"high", instructions.Spec, store.KindSpec, false},
-	store.Implement: {"medium", instructions.Implement, store.KindReport, true},
-	store.Review:    {"high", instructions.Review, store.KindReview, false},
+	store.Spec:      {"high", instructions.Spec, store.KindSpec, false, instructions.SpecResumed},
+	store.Implement: {"medium", instructions.Implement, store.KindReport, true, instructions.ImplementResumed},
+	store.Review:    {"high", instructions.Review, store.KindReview, false, ""},
 }
 
 // repos are the instance's repos, in order: Repos when it is set, and else
@@ -1450,14 +1453,14 @@ func (c *core) carry(ctx context.Context, f *follower) error {
 			return fmt.Errorf("the end of run %s: %w; it is read again on the next tick", row.ID, err)
 		}
 		d.reason += suffix
-		// What the run resumed ends the reason (resume.go).
-		if fromRecord {
-			suffix, err := c.resumeSuffix(f.card, row.ID, verdict.Resumed)
-			if err != nil {
-				return fmt.Errorf("the end of run %s: %w; it is read again on the next tick", row.ID, err)
-			}
-			d.reason += suffix
+	}
+	// What the run resumed ends the reason (resume.go).
+	if fromRecord && (f.card.Stage == store.Implement || f.card.Stage == store.Spec) {
+		suffix, err := c.resumeSuffix(f.card, row.ID, verdict.Resumed, verdict.BeforeInit)
+		if err != nil {
+			return fmt.Errorf("the end of run %s: %w; it is read again on the next tick", row.ID, err)
 		}
+		d.reason += suffix
 	}
 	if d.ending == store.Failed {
 		first, retrying, err := c.store.Retrying(id)
@@ -1562,7 +1565,11 @@ func sentBackRule(n int) *store.Rule {
 // the run's end is written. A failed first run is run once more in the same
 // stage, a failed retry waits for the developer with both reasons, and a run
 // that the upstream refused the credential to is run again once the
-// credential works, and uses up no retry: a refused retry stays the retry.
+// credential works, and uses up no retry: a refused retry stays the retry. A
+// resumed first run that ended before system/init, on a session Claude Code
+// could not read, uses up no retry either: the next run is a first run, and
+// starts fresh since the newest run of its stage did not finish (ADR 0053).
+// A retry is never resumed, so one that is keeps the retry's rule.
 func failedRule(to store.State, v run.Verdict, first string, retrying bool) *store.Rule {
 	again := store.State{Stage: to.Stage, WaitsFor: store.Run}
 	switch {
@@ -1570,6 +1577,8 @@ func failedRule(to store.State, v run.Verdict, first string, retrying bool) *sto
 		return &store.Rule{To: again, Reason: store.RefusedReason}
 	case v.Refused:
 		return &store.Rule{To: again, Reason: store.RefusedRetryPrefix + first}
+	case v.Resumed != nil && v.BeforeInit && !retrying:
+		return &store.Rule{To: again, Reason: store.FreshPrefix + v.Reason}
 	case !retrying:
 		return &store.Rule{To: again, Reason: store.RetryPrefix + v.Reason}
 	}
@@ -1779,7 +1788,7 @@ func (c *core) inputs(ctx context.Context, row store.RunRow, card store.Card, in
 
 // inputsOf is inputs, with the choice of the session the run resumes
 // (sessionFor), made whenever the instruction is written: the run is told
-// instructions.ImplementResumed and what is new when it resumes, and Resume
+// its stage's resumed instruction and what is new when it resumes, and Resume
 // names the session. A run in flight whose instruction is there is not decided
 // again: its container's labels say what it resumes, and its choice is zero.
 func (c *core) inputsOf(ctx context.Context, row store.RunRow, card store.Card, inFlight bool) (in run.Inputs, ch choice, held string, err error) {
@@ -1845,7 +1854,7 @@ func (c *core) inputsOf(ctx context.Context, row store.RunRow, card store.Card, 
 		}
 		own := st.instruction
 		if ch.resume != nil {
-			own = instructions.ImplementResumed
+			own = st.resumed
 		}
 		if err := writeAtomically(instruction, []byte(own+text)); err != nil {
 			return run.Inputs{}, choice{}, "", err
@@ -1939,7 +1948,11 @@ const (
 // told only the notes since the approval, why the card came back
 // (sentBackParts) and the laid-over configuration and the cache, in that
 // order: not the card, the approved spec or the note on it, which its session
-// holds.
+// holds. A spec run that resumes its earlier session is told only the
+// developer's note on the last spec, if it has one; the newest report or
+// review after a send-back to spec; the laid-over configuration and the
+// cache; and the developer's note (withNote), in that order: not the card or
+// the last spec, which its session wrote or was told.
 func (c *core) told(ctx context.Context, repo settings.Repo, row store.RunRow, card store.Card, main string, resumed bool) (text, held string, err error) {
 	note, err := c.store.Note(card.ID)
 	if err != nil {
@@ -1996,6 +2009,24 @@ func (c *core) told(ctx context.Context, repo settings.Repo, row store.RunRow, c
 			return "", "", err
 		}
 		toSpec := err == nil && newest.Kind != store.KindSpec
+		// A spec run that resumes its earlier session wrote the last spec, or
+		// was told it, and was told the card. It is told only the note on the
+		// last spec, why the card came back to spec, the parts on its new
+		// container and the developer's note.
+		if resumed {
+			parts = nil
+			last, err := c.store.Spec(card.ID)
+			switch {
+			case err == nil && last.Note != "":
+				parts = append(parts, lastSpecNoteHeading, lastSpecNoteIntro+"\n\n"+last.Note)
+			case err != nil && !errors.Is(err, sql.ErrNoRows):
+				return "", "", err
+			}
+			if toSpec {
+				parts = append(parts, "## The last "+newest.Kind, fenced(newest.Text, "markdown"))
+			}
+			return told(withNote(parts, note)), "", nil
+		}
 		if note != "" || toSpec {
 			last, err := c.store.Spec(card.ID)
 			switch {
