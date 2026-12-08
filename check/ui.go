@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -180,13 +181,23 @@ func (t *tail) String() string {
 // files it is about to write, and nothing else; after, it fails on any of
 // them missing.
 func uiShots(root, dir string, out io.Writer) error {
-	page, policy, err := web.ReadPage(filepath.Join(root, "internal", "web", "index.html"))
+	return uiRun(filepath.Join(root, "internal", "web", "index.html"),
+		filepath.Join(root, "internal", "web", "testdata", "ui"), uiFixtureNames, nil,
+		filepath.Join(root, "check", "ui", "shots.js"), dir, out)
+}
+
+// uiRun is uiShots for any page: the page file, the directory that holds the
+// fixtures' directories, their names, and the script. A non-nil on is the list
+// of the rules to turn on, which it passes as --on=; nil leaves the list to
+// the script's own file.
+func uiRun(pageFile, fixturesDir string, fixtureNames []string, on []int, script, dir string, out io.Writer) error {
+	page, policy, err := web.ReadPage(pageFile)
 	if err != nil {
 		return err
 	}
 	var fixtures []uiFixture
-	for _, name := range uiFixtureNames {
-		f, err := readUIFixture(filepath.Join(root, "internal", "web", "testdata", "ui", name), name)
+	for _, name := range fixtureNames {
+		f, err := readUIFixture(filepath.Join(fixturesDir, name), name)
 		if err != nil {
 			return err
 		}
@@ -208,7 +219,14 @@ func uiShots(root, dir string, out io.Writer) error {
 		return fmt.Errorf("node is not found (%v): the screenshots are taken in the toolchain image, which has node and the browsers; run the check there, with check/in-image", err)
 	}
 
-	args := []string{filepath.Join(root, "check", "ui", "shots.js"), dir}
+	args := []string{script, dir}
+	if on != nil {
+		list := make([]string, len(on))
+		for i, n := range on {
+			list[i] = strconv.Itoa(n)
+		}
+		args = append(args, "--on="+strings.Join(list, ","))
+	}
 	for _, f := range fixtures {
 		l, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
