@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -207,4 +209,73 @@ func TestUIShots(t *testing.T) {
 			t.Errorf("a foreign file was touched: %q, %v", b, err)
 		}
 	})
+}
+
+// TestUIMeasures runs the screenshot script on a page that breaks each
+// measured rule once, beside controls that must pass, with every measured
+// rule on: each measure must fire, and no control may be reported.
+func TestUIMeasures(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Fatal("node and the browsers are needed; the toolchain image has them")
+	}
+	var out bytes.Buffer
+	err := uiRun(filepath.Join("testdata", "ui", "index.html"), filepath.Join("testdata", "ui"), []string{"broken"},
+		[]int{7, 8, 10, 11, 13, 15, 16, 18}, filepath.Join("ui", "shots.js"), t.TempDir(), &out)
+	if err == nil {
+		t.Errorf("the run passed on a page that breaks every rule:\n%s", out.String())
+	}
+	got := out.String()
+	if err != nil {
+		got += "\n" + err.Error()
+	}
+	for _, m := range []struct {
+		rule    int
+		element string // the element's description, when the what alone is not enough
+		what    string
+	}{
+		{7, "", "has items of more than one font weight"},
+		{8, "", "is cut"},
+		{8, "", "takes more than one line"},
+		{8, "", `ends in "…"`},
+		{10, "", `ends in "…"`},
+		{11, "the page", "scrolls without scrollbar-gutter: stable"},
+		{11, "div.r11", "scrolls without scrollbar-gutter: stable"},
+		{13, "", `"↗" is on a line of its own`},
+		{15, "", "is broken over lines"},
+		{15, "", "is cut"},
+		{15, "", "has no thousands separator"},
+		{16, "", `"·" starts a line`},
+		{16, "", `"·" of ::before starts a line`},
+		{18, "the page", "scrolls sideways"},
+		{18, "div.r18", "scrolls sideways"},
+	} {
+		prefix := "FAIL rule " + strconv.Itoa(m.rule) + ": broken "
+		found := false
+		for _, line := range strings.Split(got, "\n") {
+			// The element follows the place, and its text, when it has
+			// one, stands between it and the what.
+			if strings.HasPrefix(line, prefix) && strings.Contains(line, m.what) &&
+				(m.element == "" || strings.Contains(line, ": "+m.element+" ")) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			if m.element != "" {
+				t.Errorf("rule %d: %s %q was not reported", m.rule, m.element, m.what)
+			} else {
+				t.Errorf("rule %d: %q was not reported", m.rule, m.what)
+			}
+		}
+	}
+	for _, control := range []string{"ok-names", "ok-diff", `"Inside ↗"`} {
+		for _, line := range strings.Split(got, "\n") {
+			if strings.Contains(line, "rule ") && strings.Contains(line, control) {
+				t.Errorf("a control was reported: %s", line)
+			}
+		}
+	}
+	if t.Failed() {
+		t.Logf("the output:\n%s", got)
+	}
 }

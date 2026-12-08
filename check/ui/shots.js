@@ -1,20 +1,25 @@
 // Takes the page's screenshots for go run ./check ui (check/ui.go), which
 // serves the fixtures and runs it in the toolchain image:
 //
-//   node check/ui/shots.js <dir> <fixture>=<url>[=<card>]…
+//   node check/ui/shots.js <dir> [--on=<n>,<n>,…] <fixture>=<url>[=<card>]…
 //
 // For each engine, fixture, scheme and width it opens the page in a new
 // context and writes <fixture>-<engine>-<scheme>-<width>.png, the whole page,
 // and for a fixture with a card <…>-card.png, the window with the card's page
 // open. A shot fails on an uncaught error of the page, a console error, a
 // failed request, an answer of 400 or more, the page's banner "offline"
-// shown, and a wait over 30 seconds. It
-// prints one line per shot, then every failure, and exits 1 on any.
+// shown, and a wait over 30 seconds. After each shot it also measures the
+// rules of docs/ui-standard.md that a browser can judge (measure() below). A
+// break of a rule that is turned on fails the run; a break of one that is off
+// is only printed. The rules turned on are in on.json beside this script, or
+// in --on. It prints one line per shot, then every break and failure, and
+// exits 1 on any failure or break of a rule that is on.
 //
 // playwright-core comes from the toolchain image (NODE_PATH), at the image's
 // version, so that it finds the image's browsers.
 "use strict";
 
+const fs = require("node:fs");
 const path = require("node:path");
 const { chromium, webkit } = require("playwright-core");
 
@@ -35,8 +40,37 @@ const WAIT = 30000;
 // the page's.
 const SHOT_STYLE = "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive";
 
+// MEASURED are the rules measure() judges. The rules turned on are the
+// array in on.json beside this script (JSON holds no comment, so it is said
+// here): the measured rules that the page keeps. A card that makes another
+// measured rule true turns it on there, in its own pull request.
+const MEASURED = [7, 8, 10, 11, 13, 15, 16, 18];
+
+// rulesOn reads the list of the rules turned on from the text, and ends the
+// script, before any browser starts, when it is not a JSON array of distinct
+// measured rules; from names where the text came from.
+function rulesOn(text, from) {
+  const bad = (why) => {
+    console.error(from + ": " + why);
+    process.exit(2);
+  };
+  let list;
+  try {
+    list = JSON.parse(text);
+  } catch (e) {
+    return bad("not JSON: " + e.message);
+  }
+  if (!Array.isArray(list)) return bad("not an array of rule numbers");
+  for (const n of list) {
+    if (!Number.isInteger(n)) return bad(JSON.stringify(n) + " is not an integer");
+    if (!MEASURED.includes(n)) return bad(n + " is not a measured rule; measured: " + MEASURED.join(", "));
+  }
+  if (new Set(list).size !== list.length) return bad("a rule is listed twice");
+  return list;
+}
+
 function usage() {
-  console.error("usage: node check/ui/shots.js <dir> <fixture>=<url>[=<card>]…");
+  console.error("usage: node check/ui/shots.js <dir> [--on=<n>,<n>,…] <fixture>=<url>[=<card>]…");
   process.exit(2);
 }
 
@@ -57,9 +91,17 @@ class TimeoutError extends Error {}
 // scheme and width.
 const failures = [];
 
+// on is the rules turned on; found is what printBreaks counted.
+let on = [];
+let found = { fail: 0, off: 0 };
+
+// report prints the breaks, the failures and the summary, and returns the
+// line that tells the shots taken.
 function report(shots, began) {
   const seconds = ((Date.now() - began) / 1000).toFixed(1);
+  found = printBreaks(on);
   for (const f of failures) console.error("FAIL " + f);
+  console.log(found.fail + " breaks of rules that are on, " + found.off + " of rules that are off; on: " + on.join(", "));
   return shots + " screenshots in " + seconds + " s";
 }
 
@@ -85,9 +127,210 @@ function offline(page) {
   return page.evaluate(() => !document.getElementById("offline").hidden);
 }
 
+// measure runs in the page, so it uses nothing outside itself. It returns
+// [rule, element, what, detail] for every break of a measured rule that it
+// finds; docs/ui-standard.md has the rules.
+function measure() {
+  const out = [];
+  const add = (rule, el, what, detail) => out.push([rule, describe(el), what, detail || ""]);
+  function describe(el) {
+    if (!el || el.nodeType !== 1) return String(el);
+    if (el === document.documentElement) return "the page";
+    let s = el.tagName.toLowerCase();
+    if (el.id) s += "#" + el.id;
+    for (const c of el.classList) s += "." + c;
+    const role = el.getAttribute("role");
+    if (role) s += '[role="' + role + '"]';
+    const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+    if (text && text.length <= 40) s += ' "' + text + '"';
+    else if (text) s += ' "' + text.slice(0, 37) + '…"';
+    return s;
+  }
+  const visible = (el) => {
+    if (!el.getClientRects().length) return false;
+    const st = getComputedStyle(el);
+    return st.visibility !== "hidden" && st.visibility !== "collapse";
+  };
+  // Chromium can give one rect twice for a character: lines are the
+  // distinct rounded tops, not the rects.
+  const tops = (rects) => new Set([...rects].filter((r) => r.width > 0 || r.height > 0).map((r) => Math.round(r.top))).size;
+  const cut = (el) => el.scrollWidth > el.clientWidth + 1;
+  const ellipsisEnd = (t) => /(…|\.\.\.)\s*$/.test(t);
+  const all = [...document.querySelectorAll("*")];
+
+  // Rules 7, 8 and 10: controls.
+  const controls = new Set(document.querySelectorAll('button, [role="tab"], [role="radio"], select, [role="radiogroup"] > *'));
+  for (const el of controls) {
+    if (!visible(el)) continue;
+    const text = (el.tagName === "SELECT" ? (el.selectedOptions[0] || {}).text || "" : el.textContent).trim();
+    if (cut(el)) add(8, el, "is cut", "scrollWidth " + el.scrollWidth + " > clientWidth " + el.clientWidth);
+    if (el.tagName !== "SELECT") {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      const lines = tops(r.getClientRects());
+      if (lines > 1) add(8, el, "takes more than one line", lines + " lines");
+    }
+    const segment = el.matches('[role="tab"], [role="radio"], [role="radiogroup"] > *');
+    if (segment && ellipsisEnd(text)) add(8, el, 'ends in "…"');
+    if (el.tagName === "BUTTON" && !segment && ellipsisEnd(text)) add(10, el, 'ends in "…"');
+  }
+  // Rule 7: the items of a tab strip or segmented control keep one font weight.
+  for (const group of document.querySelectorAll('[role="tablist"], [role="radiogroup"]')) {
+    if (!visible(group)) continue;
+    const items = [...group.querySelectorAll('[role="tab"], [role="radio"]')].filter(visible);
+    const weights = new Set(items.map((i) => getComputedStyle(i).fontWeight));
+    if (weights.size > 1) add(7, group, "has items of more than one font weight", [...weights].join(", "));
+  }
+
+  // Rules 11 and 18: panes that scroll.
+  const root = document.scrollingElement || document.documentElement;
+  for (const el of all) {
+    if (!visible(el)) continue;
+    const st = getComputedStyle(el);
+    const isRoot = el === root;
+    const oy = st.overflowY, ox = st.overflowX;
+    const scrollsY = isRoot ? !/hidden|clip/.test(oy) && el.scrollHeight > el.clientHeight + 1 : /auto|scroll/.test(oy) && el.scrollHeight > el.clientHeight + 1;
+    if (scrollsY && !String(st.scrollbarGutter || "").startsWith("stable")) add(11, el, "scrolls without scrollbar-gutter: stable", "scrollHeight " + el.scrollHeight + " > clientHeight " + el.clientHeight + ", gutter " + st.scrollbarGutter);
+    const scrollsX = isRoot ? !/hidden|clip/.test(ox) && el.scrollWidth > el.clientWidth + 1 : /auto|scroll/.test(ox) && el.scrollWidth > el.clientWidth + 1;
+    if (scrollsX && !el.matches('#board, .file pre, [role="tablist"]')) add(18, el, "scrolls sideways", "scrollWidth " + el.scrollWidth + " > clientWidth " + el.clientWidth);
+  }
+
+  // Characters: the visible character before a position, within its block.
+  const blockOf = (node) => {
+    let e = node.nodeType === 1 ? node : node.parentElement;
+    while (e && e !== document.body && /^(inline|contents)/.test(getComputedStyle(e).display)) e = e.parentElement;
+    return e || document.body;
+  };
+  const charRect = (node, i) => {
+    const r = document.createRange();
+    r.setStart(node, i);
+    r.setEnd(node, i + 1);
+    const rects = [...r.getClientRects()].filter((x) => x.width > 0 || x.height > 0);
+    return rects.length ? rects[rects.length - 1] : null;
+  };
+  const prevChar = (node, i) => {
+    const block = blockOf(node);
+    const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    w.currentNode = node;
+    let n = node, j = i - 1;
+    for (;;) {
+      for (; j >= 0; j--) {
+        if (/\s/.test(n.data[j])) continue;
+        const rect = charRect(n, j);
+        if (rect) return rect;
+      }
+      n = w.previousNode();
+      if (!n) return null;
+      j = n.data.length - 1;
+    }
+  };
+  const texts = [];
+  {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (n.parentElement && n.parentElement.getClientRects().length && !n.parentElement.closest("script, style")) texts.push(n);
+    }
+  }
+  for (const n of texts) {
+    // Rule 16: "·" stays on the line of what comes before it.
+    for (let i = n.data.indexOf("·"); i >= 0; i = n.data.indexOf("·", i + 1)) {
+      const me = charRect(n, i);
+      if (!me) continue;
+      const before = prevChar(n, i);
+      if (!before) add(16, n.parentElement, '"·" starts its block');
+      else if (me.top >= before.bottom - 1) add(16, n.parentElement, '"·" starts a line', "top " + Math.round(me.top) + " below " + Math.round(before.bottom));
+    }
+    // Rule 13: "↗" of an outbound link stays on the line of its text.
+    const link = n.parentElement.closest("a[href]");
+    if (link && new URL(link.href, location.href).origin !== location.origin) {
+      for (let i = n.data.indexOf("↗"); i >= 0; i = n.data.indexOf("↗", i + 1)) {
+        const me = charRect(n, i);
+        const before = me && prevChar(n, i);
+        if (me && (!before || me.top >= before.bottom - 1)) add(13, link, '"↗" is on a line of its own');
+      }
+    }
+  }
+  for (const el of all) {
+    const c = getComputedStyle(el, "::before").content;
+    if (!c || !c.includes("·") || !visible(el)) continue;
+    const prev = el.previousElementSibling;
+    if (!prev || !visible(prev)) continue;
+    const a = el.getClientRects()[0];
+    const pr = prev.getClientRects();
+    const b = pr[pr.length - 1];
+    if (a.top >= b.bottom - 1) add(16, el, '"·" of ::before starts a line', "top " + Math.round(a.top) + " below " + Math.round(b.bottom));
+  }
+
+  // Rule 15: numbers.
+  const NUM = /(?<![\p{L}\p{N}_\-\/:.,#$@])([$#]?)(\d[\d,]*(?:\.\d+)?)(?![\p{L}\p{N}_\-\/:@]|[.,]\d)/gu;
+  const cutBoxes = all.filter((el) => visible(el) && getComputedStyle(el).textOverflow === "ellipsis" && cut(el));
+  for (const n of texts) {
+    for (const m of n.data.matchAll(NUM)) {
+      const [whole, sign, digits] = m;
+      const r = document.createRange();
+      r.setStart(n, m.index);
+      r.setEnd(n, m.index + whole.length);
+      const rects = r.getClientRects();
+      if (!rects.length) continue;
+      if (tops(rects) > 1) add(15, n.parentElement, '"' + whole + '" is broken over lines');
+      const box = cutBoxes.find((b) => b.contains(n));
+      if (box) {
+        const br = box.getBoundingClientRect();
+        const right = br.left + box.clientLeft + box.clientWidth - parseFloat(getComputedStyle(box).paddingRight);
+        const last = rects[rects.length - 1];
+        // WebKit gives the text behind an ellipsis rects of no width.
+        const hidden = [...rects].every((x) => x.width === 0);
+        if (hidden || last.right > right + 1) add(15, box, '"' + whole + '" is cut', hidden ? "behind the ellipsis" : "ends at " + Math.round(last.right) + " past " + Math.round(right));
+      }
+      if (sign !== "#" && /^\d{4,}/.test(digits) && !/,/.test(digits) && !n.parentElement.closest(".doc, pre, code")) add(15, n.parentElement, '"' + whole + '" has no thousands separator');
+    }
+  }
+  return out;
+}
+
+// breaks are the breaks of the measured rules: each with its rule, element,
+// what, the detail and the place (the shot's label).
+const breaks = [];
+
+async function measured(page, place) {
+  for (const [rule, element, what, detail] of await within(page.evaluate(measure), place + ": measuring")) {
+    breaks.push({ rule, element, what, detail, place });
+  }
+}
+
+// printBreaks prints each break once, with the places it was seen in: the
+// rules that are off to standard output, those that are on to standard
+// error, the last, so that they stay in the tail that check/ui.go quotes.
+// It returns the number of groups of the rules that are on and of the rest.
+function printBreaks(on) {
+  const groups = new Map();
+  for (const b of breaks) {
+    const key = JSON.stringify([b.rule, b.element, b.what]);
+    if (!groups.has(key)) groups.set(key, { ...b, places: [] });
+    const g = groups.get(key);
+    if (!g.places.includes(b.place)) g.places.push(b.place);
+  }
+  const lines = (isOn) => [...groups.values()]
+    .filter((g) => on.includes(g.rule) === isOn)
+    .map((g, i) => ({ g, i }))
+    .sort((a, b) => a.g.rule - b.g.rule || a.i - b.i)
+    .map(({ g }) => {
+      const k = g.places.length;
+      const more = k === 1 ? "in 1 place" : "in " + k + " places, the first " + g.places.slice(0, 3).join(", ");
+      return (isOn ? "FAIL" : "off") + " rule " + g.rule + ": " + g.places[0] + ": " + g.element + " " + g.what + (g.detail ? ": " + g.detail : "") + "; " + more;
+    });
+  const off = lines(false), fail = lines(true);
+  for (const l of off) console.log(l);
+  for (const l of fail) console.error(l);
+  return { fail: fail.length, off: off.length };
+}
+
 async function main() {
-  const [dir, ...rest] = process.argv.slice(2);
+  const [dir, ...args] = process.argv.slice(2);
+  const flag = args[0] !== undefined && args[0].startsWith("--on=") ? args.shift() : "";
+  const rest = args;
   if (!dir || !rest.length) usage();
+  on = flag ? rulesOn(JSON.stringify(flag.slice(5).split(",").filter((x) => x !== "").map(Number)), "--on") : rulesOn(fs.readFileSync(path.join(__dirname, "on.json"), "utf8"), "check/ui/on.json");
   const fixtures = rest.map((arg) => {
     const [name, url, card] = arg.split("=");
     if (!name || !url) usage();
@@ -136,6 +379,7 @@ async function main() {
               await page.screenshot({ path: path.join(dir, base + ".png"), fullPage: true, timeout: WAIT });
               shots++;
               console.log("shot " + base + ".png");
+              await measured(page, label);
 
               if (f.card) {
                 label += " card " + f.card;
@@ -147,6 +391,7 @@ async function main() {
                 await page.screenshot({ path: path.join(dir, base + "-card.png"), timeout: WAIT });
                 shots++;
                 console.log("shot " + base + "-card.png");
+                await measured(page, label);
               }
             } catch (e) {
               say(e.message);
@@ -167,12 +412,12 @@ async function main() {
       await browser.close();
     }
   }
-  if (failures.length) {
-    const said = report(shots, began);
-    console.error(failures.length + " failures; " + said);
+  const said = report(shots, began);
+  if (failures.length || found.fail) {
+    console.error(failures.length + " failures, " + found.fail + " breaks; " + said);
     process.exit(1);
   }
-  console.log(report(shots, began));
+  console.log(said);
 }
 
 main().catch((e) => {
