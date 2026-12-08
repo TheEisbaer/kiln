@@ -1251,7 +1251,7 @@ func (c *core) card(ctx context.Context, id int64, mayStart bool) (*follower, er
 		row = &store.RunRow{ID: fmt.Sprintf("%s-%d-%d", c.instance, id, n+1), Card: id,
 			Commit: commit, Model: model, Effort: st.effort}
 	}
-	in, held, err := c.inputs(ctx, *row, card, inFlight)
+	in, ch, held, err := c.inputsOf(ctx, *row, card, inFlight)
 	if errors.Is(err, errNotWrittenAgain) {
 		// Remove reads no more of the inputs than these.
 		in := run.Inputs{ID: row.ID, Proxy: c.Proxy, Runs: filepath.Join(c.Data, "runs"), Instance: c.instance}
@@ -1305,7 +1305,7 @@ func (c *core) card(ctx context.Context, id int64, mayStart bool) (*follower, er
 			}
 			f.added = true
 			mark("after-add")
-			fmt.Fprintf(c.out, "card %d: %s run %s starts\n", id, card.Stage, row.ID)
+			fmt.Fprintf(c.out, "card %d: %s run %s starts%s\n", id, card.Stage, row.ID, ch.startWords())
 			return nil
 		}
 	case carry:
@@ -1379,6 +1379,10 @@ func (c *core) carry(ctx context.Context, f *follower) error {
 	if f.ended == "" {
 		verdict, err = c.engine.Carry(ctx, in, f.starting, c.errOut)
 	}
+	// Only a verdict from a record tells what the run resumed: one made up
+	// without it, for a stuck run, a gone one or one of another instruction,
+	// gets no word on it.
+	fromRecord := f.ended == "" && err == nil
 	switch {
 	case f.ended != "":
 		verdict = run.Verdict{Reason: f.ended}
@@ -1409,7 +1413,8 @@ func (c *core) carry(ctx context.Context, f *follower) error {
 		// the run wrote it before its result.json. Reading it again would
 		// fail on every tick, so the run is failed, with its cost.
 		verdict = run.Verdict{Reason: run.Printable(fmt.Sprintf("its record %s cannot be read: %s; leave the files under %s alone",
-			filepath.Join(in.Runs, row.ID, "documents.tar"), readErr, in.Runs)), Cost: verdict.Cost, Session: verdict.Session}
+			filepath.Join(in.Runs, row.ID, "documents.tar"), readErr, in.Runs)),
+			Cost: verdict.Cost, Session: verdict.Session, Resumed: verdict.Resumed}
 		doc, text, proposals, readErr = run.Document{}, run.Document{}, run.Document{}, nil
 	}
 	d, err := destination(f.card.Stage, verdict, doc, readErr)
@@ -1445,6 +1450,14 @@ func (c *core) carry(ctx context.Context, f *follower) error {
 			return fmt.Errorf("the end of run %s: %w; it is read again on the next tick", row.ID, err)
 		}
 		d.reason += suffix
+		// What the run resumed ends the reason (resume.go).
+		if fromRecord {
+			suffix, err := c.resumeSuffix(f.card, row.ID, verdict.Resumed)
+			if err != nil {
+				return fmt.Errorf("the end of run %s: %w; it is read again on the next tick", row.ID, err)
+			}
+			d.reason += suffix
+		}
 	}
 	if d.ending == store.Failed {
 		first, retrying, err := c.store.Retrying(id)
@@ -1760,9 +1773,19 @@ func laterDestination(s store.Stage, v run.Verdict, doc run.Document) end {
 // instruction cannot be written again for that reason, the error is
 // errNotWrittenAgain, with held saying why.
 func (c *core) inputs(ctx context.Context, row store.RunRow, card store.Card, inFlight bool) (in run.Inputs, held string, err error) {
+	in, _, held, err = c.inputsOf(ctx, row, card, inFlight)
+	return in, held, err
+}
+
+// inputsOf is inputs, with the choice of the session the run resumes
+// (sessionFor), made whenever the instruction is written: the run is told
+// instructions.ImplementResumed and what is new when it resumes, and Resume
+// names the session. A run in flight whose instruction is there is not decided
+// again: its container's labels say what it resumes, and its choice is zero.
+func (c *core) inputsOf(ctx context.Context, row store.RunRow, card store.Card, inFlight bool) (in run.Inputs, ch choice, held string, err error) {
 	repo, err := c.repoOf(card)
 	if err != nil {
-		return run.Inputs{}, "", err
+		return run.Inputs{}, choice{}, "", err
 	}
 	st := stages[card.Stage]
 	instruction := filepath.Join(c.Data, "instructions", row.ID+".md")
@@ -1770,7 +1793,7 @@ func (c *core) inputs(ctx context.Context, row store.RunRow, card store.Card, in
 	if inFlight {
 		there, err := exists(instruction)
 		if err != nil {
-			return run.Inputs{}, "", err
+			return run.Inputs{}, choice{}, "", err
 		}
 		write = !there
 	}
@@ -1781,7 +1804,7 @@ func (c *core) inputs(ctx context.Context, row store.RunRow, card store.Card, in
 	var main string
 	if write || !inFlight {
 		if main, err = head(ctx, repo.Copy); err != nil {
-			return run.Inputs{}, "", err
+			return run.Inputs{}, choice{}, "", err
 		}
 	}
 	// The baseline of the run's /work has a parent where the card's branch
@@ -1803,22 +1826,29 @@ func (c *core) inputs(ctx context.Context, row store.RunRow, card store.Card, in
 			}
 		case errors.As(err, &exit) && exit.ExitCode() == 1 && ctx.Err() == nil:
 		default:
-			return run.Inputs{}, "", err
+			return run.Inputs{}, choice{}, "", err
 		}
 	}
 	if write {
-		text, held, err := c.told(ctx, repo, row, card, main)
+		if ch, err = c.sessionFor(card, row.ID); err != nil {
+			return run.Inputs{}, choice{}, "", err
+		}
+		text, held, err := c.told(ctx, repo, row, card, main, ch.resume != nil)
 		if err != nil {
-			return run.Inputs{}, "", err
+			return run.Inputs{}, choice{}, "", err
 		}
 		if held != "" {
 			if inFlight {
-				return run.Inputs{}, held, errNotWrittenAgain
+				return run.Inputs{}, choice{}, held, errNotWrittenAgain
 			}
-			return run.Inputs{}, held, nil
+			return run.Inputs{}, choice{}, held, nil
 		}
-		if err := writeAtomically(instruction, []byte(st.instruction+text)); err != nil {
-			return run.Inputs{}, "", err
+		own := st.instruction
+		if ch.resume != nil {
+			own = instructions.ImplementResumed
+		}
+		if err := writeAtomically(instruction, []byte(own+text)); err != nil {
+			return run.Inputs{}, choice{}, "", err
 		}
 	}
 	in = run.Inputs{
@@ -1837,6 +1867,7 @@ func (c *core) inputs(ctx context.Context, row store.RunRow, card store.Card, in
 		Document:    st.kind,
 		Memory:      repo.Memory,
 		CPUs:        repo.CPUs,
+		Resume:      ch.resume,
 	}
 	if !inFlight {
 		in.Main, in.Parent = main, parent
@@ -1851,11 +1882,11 @@ func (c *core) inputs(ctx context.Context, row store.RunRow, card store.Card, in
 	if card.Stage == store.Implement {
 		spec, err := c.store.Spec(card.ID)
 		if err != nil {
-			return run.Inputs{}, "", err
+			return run.Inputs{}, choice{}, "", err
 		}
 		in.Title = run.TitleOf(spec.Text)
 	}
-	return in, "", nil
+	return in, ch, "", nil
 }
 
 // noteHeading and noteIntro begin the part of the developer's note.
@@ -1903,7 +1934,13 @@ const (
 // a heading or open a block that runs past it, so only the tick's own
 // headings are headings. The card and the developer's note are the
 // developer's text and are told as they are.
-func (c *core) told(ctx context.Context, repo settings.Repo, row store.RunRow, card store.Card, main string) (text, held string, err error) {
+//
+// An implement run that resumes its earlier session (resumed, sessionFor) is
+// told only the notes since the approval, why the card came back
+// (sentBackParts) and the laid-over configuration and the cache, in that
+// order: not the card, the approved spec or the note on it, which its session
+// holds.
+func (c *core) told(ctx context.Context, repo settings.Repo, row store.RunRow, card store.Card, main string, resumed bool) (text, held string, err error) {
 	note, err := c.store.Note(card.ID)
 	if err != nil {
 		return "", "", err
@@ -1925,6 +1962,22 @@ func (c *core) told(ctx context.Context, repo settings.Repo, row store.RunRow, c
 	// instruction written again for a run in flight reads the same.
 	if repo.Toolchain != nil && repo.Toolchain.Cache != nil {
 		config = append(config, cacheHeading, cachePart(repo.Toolchain.Cache.Path))
+	}
+	// An implement run that resumes its earlier session holds the card, the
+	// approved spec and the note on it there already. It is told again only
+	// what may be new since: the notes since the approval, why the card came
+	// back, and the parts on its new container.
+	if resumed && card.Stage == store.Implement {
+		corrections, err := c.store.Corrections(card.ID)
+		if err != nil {
+			return "", "", err
+		}
+		sent, err := c.sentBackParts(ctx, repo, card.ID, row.Commit)
+		if err != nil {
+			return "", "", err
+		}
+		parts := append(correctionsParts(card.Stage, corrections), sent...)
+		return told(append(parts, config...)), "", nil
 	}
 	// A spec run is told the developer's note through withNote; an implement
 	// run and a review run are told it among the corrections.

@@ -28,7 +28,7 @@ func TestToldConfig(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		text, held, err := c.told(ctx, repo, store.RunRow{ID: "ab12cd34-1-9", Card: 1, Commit: commit}, card, main)
+		text, held, err := c.told(ctx, repo, store.RunRow{ID: "ab12cd34-1-9", Card: 1, Commit: commit}, card, main, false)
 		if err != nil || held != "" {
 			t.Fatal(err, held)
 		}
@@ -67,7 +67,7 @@ func TestToldConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _, err := c.told(ctx, repo, store.RunRow{ID: "ab12cd34-1-9", Card: 1, Commit: tip}, card, ""); err != nil || strings.Contains(got, configHeading) {
+	if got, _, err := c.told(ctx, repo, store.RunRow{ID: "ab12cd34-1-9", Card: 1, Commit: tip}, card, "", false); err != nil || strings.Contains(got, configHeading) {
 		t.Errorf("without main: %v\n%s", err, got)
 	}
 }

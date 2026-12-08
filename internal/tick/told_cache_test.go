@@ -27,7 +27,7 @@ func TestToldCache(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		text, held, err := c.told(ctx, repo, store.RunRow{ID: "ab12cd34-1-9", Card: 1, Commit: tip}, card, main)
+		text, held, err := c.told(ctx, repo, store.RunRow{ID: "ab12cd34-1-9", Card: 1, Commit: tip}, card, main, false)
 		if err != nil || held != "" {
 			t.Fatal(err, held)
 		}
