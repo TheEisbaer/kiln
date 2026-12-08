@@ -85,6 +85,14 @@ type Inputs struct {
 	// <id>". It is not among the labels a repeat must match. `kiln run` by
 	// hand has no flag for it.
 	Title string
+	// Resume, when it is set, names the earlier run whose record holds the
+	// Claude Code session this run resumes, and that session's session_id
+	// (ADR 0053); nil, the run starts a fresh session. It is not among the
+	// labels a repeat must match: a repeat into a container that is there
+	// keeps the session that container was created with, or none, as it does
+	// Parent and Main. `kiln run` by hand has no flag for it. No core sets it
+	// yet.
+	Resume *Resume
 	// Activity, when it is set, is handed what the run does while it is
 	// followed (step 4), as it comes: the screen's activity. It is not
 	// recorded, and not sent as JSON, as to a test's child.
@@ -160,6 +168,11 @@ func checkFlags(in Inputs) error {
 			return err
 		}
 	}
+	if in.Resume != nil {
+		if err := checkResume(in.ID, *in.Resume); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -170,7 +183,10 @@ type run struct {
 	commit     string // the full ID
 	tree       string // the commit's tree
 	parentTree string // the tree of Parent, empty without one
-	entries    []treeEntry
+	// resume is the session the run resumes, nil for a fresh one: Inputs'
+	// for a run that starts, the container's labels' once it is there.
+	resume  *Resume
+	entries []treeEntry
 	// For a laid-over run (layOver): main's tree, the trees /work and its
 	// baseline are made of, the entries of the work tree, and the card's
 	// configuration entries. mainTree is empty for any other run.
@@ -267,14 +283,19 @@ func (r *run) labels() map[string]string {
 // command is the run's command, after the image (ADR 0020). The instruction
 // comes on standard input, and the effort is always given (ADR 0030). The
 // baseline script runs first and takes four arguments, the last of them empty
-// without a parent tree.
+// without a parent tree. A resumed run resumes its session by its ID, never
+// with --fork-session, which would give it a new session_id (ADR 0053).
 func (r *run) command() []string {
 	tree, parent := r.baseTrees()
-	return []string{"sh", "-c", baselineScript + "exec claude \"$@\" < /kiln/instruction.md\n", "sh",
+	cmd := []string{"sh", "-c", baselineScript + "exec claude \"$@\" < /kiln/instruction.md\n", "sh",
 		"/work", "/kiln/base.pack", tree, parent,
 		"-p", "--output-format", "stream-json", "--verbose",
 		"--permission-mode", "bypassPermissions",
 		"--model", r.Model, "--effort", r.Effort}
+	if r.resume != nil {
+		cmd = append(cmd, "--resume", r.resume.Session)
+	}
+	return cmd
 }
 
 // baseTrees are the trees /work and its baseline are made of: the commit's
@@ -338,6 +359,9 @@ type Verdict struct {
 	// nil when the cost is unknown (see record.cost).
 	Cost    *float64
 	Session string
+	// Resumed is the session the run resumed, from its record, whichever
+	// core started it; nil for a run that started a fresh session.
+	Resumed *Resume
 }
 
 // Changed reports whether the run's work was saved as a commit.
@@ -398,6 +422,11 @@ func do(ctx context.Context, in Inputs, out, errOut io.Writer) (int, error) {
 // ErrInterrupted. It prints nothing of the run: the run's output is in its
 // record. What a step notes and goes on after, such as a way out that is gone
 // while its run runs, goes to notes.
+//
+// A run that starts with Resume set is refused before anything is made when
+// Resumable refuses the earlier run's record; the error wraps
+// ErrNotResumable. A container that is there resumes the session of its
+// labels, or none, whatever Resume says.
 func Carry(ctx context.Context, in Inputs, starting func() error, notes io.Writer) (Verdict, error) {
 	rec, err := carry(ctx, in, io.Discard, io.Discard, notes, starting, true)
 	if err != nil {
@@ -407,7 +436,7 @@ func Carry(ctx context.Context, in Inputs, starting func() error, notes io.Write
 	document := rec.Ending.OOMKilled && in.Document != "" && documentWhole(in.Runs, in.ID, in.Document)
 	return Verdict{Finished: rec.status(document) == 0, Refused: rec.refused(), Reason: rec.reason(document),
 		Hosts: rec.Hosts, WayOutGone: rec.WayOut == wayOutGone, Saved: rec.Saved,
-		Cost: cost, Session: session}, nil
+		Cost: cost, Session: session, Resumed: rec.Inputs.Resume}, nil
 }
 
 // With stored, the run is known to be in the store once starting has
@@ -455,6 +484,11 @@ func carry(ctx context.Context, in Inputs, out, errOut, notes io.Writer, startin
 		if r.parentTree, err = parentTreeOf(ctx, r.Repo, state.Labels[labelParentTree]); err != nil {
 			return nil, err
 		}
+		// Whether the run resumes a session, and which, is the container's
+		// too, whatever the inputs say now.
+		if r.resume, err = resumeOf(r.ID, state.Labels); err != nil {
+			return nil, err
+		}
 	}
 	status := ""
 	if state != nil {
@@ -462,6 +496,15 @@ func carry(ctx context.Context, in Inputs, out, errOut, notes io.Writer, startin
 	}
 	if status == "" && starting == nil {
 		return nil, ErrGone
+	}
+	// A run that starts resumes the session its inputs name, from a record
+	// that is checked before anything is created.
+	if state == nil && r.Resume != nil {
+		if err := Resumable(r.Runs, r.Resume.Run, r.Resume.Session); err != nil {
+			return nil, err
+		}
+		res := *r.Resume
+		r.resume = &res
 	}
 	// Whether the run is laid over, and on which main, is the container's
 	// once it is there, whatever main is now; a run that starts takes it
@@ -620,6 +663,10 @@ func (r *run) create(ctx context.Context, starting func() error, stored bool, st
 		if r.mainTree != "" {
 			labels[labelMainTree] = r.mainTree
 		}
+		if r.resume != nil {
+			labels[labelResumeRun] = r.resume.Run
+			labels[labelResumeSession] = r.resume.Session
+		}
 		if err := seal.CreateRun(ctx, seal.Run{ID: r.ID, Image: r.Image, Proxy: r.Proxy,
 			Command: r.command(), Labels: labels, Instance: r.Instance,
 			Hosts: r.Hosts, WayOutImage: r.WayOutImage, WayOutNetwork: r.WayOutNetwork,
@@ -634,7 +681,8 @@ func (r *run) create(ctx context.Context, starting func() error, stored bool, st
 	// 2: the same files of the same commit, whose labels step 0 checked, are
 	// written again into a container that was placed into before.
 	// A laid-over run's /work is the work tree's, and the card's
-	// configuration goes beside it.
+	// configuration goes beside it. A resumed run gets the earlier run's
+	// session.tar at every placing, read from the record and never changed.
 	entries := r.entries
 	if r.mainTree != "" {
 		entries = r.workEntries
@@ -656,8 +704,16 @@ func (r *run) create(ctx context.Context, starting func() error, stored bool, st
 		}
 		base, err = basePack(ctx, r.Repo, trees...)
 	}
+	var session io.Reader
+	if err == nil && r.resume != nil {
+		var f *os.File
+		if f, err = os.Open(filepath.Join(r.Runs, r.resume.Run, sessionTar)); err == nil {
+			defer f.Close()
+			session = f
+		}
+	}
 	if err == nil {
-		err = seal.PlaceRun(ctx, r.ID, bytes.NewReader(files), cardConfig, r.instruction, base)
+		err = seal.PlaceRun(ctx, r.ID, bytes.NewReader(files), cardConfig, session, r.instruction, base)
 	}
 	if err == nil {
 		err = after("place")
@@ -800,8 +856,12 @@ func (r *run) collect(ctx context.Context) (*record, error) {
 	if hosts == nil {
 		hosts = []string{}
 	}
+	inputs := r.recordInputs()
+	if inputs.Resume, err = resumeOf(r.ID, state.Labels); err != nil {
+		return nil, err
+	}
 	return &record{
-		Inputs:       r.recordInputs(),
+		Inputs:       inputs,
 		Ending:       endingOf(state),
 		ModelSeen:    s.model,
 		Result:       s.result,

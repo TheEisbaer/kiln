@@ -3,12 +3,14 @@ package run
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -480,6 +482,11 @@ func TestCheckFlags(t *testing.T) {
 	if err := checkFlags(titled); err != nil {
 		t.Errorf("the title %q: %v", titled.Title, err)
 	}
+	resumed := good
+	resumed.Resume = &Resume{"run0", testSession}
+	if err := checkFlags(resumed); err != nil {
+		t.Errorf("a resumed run: %v", err)
+	}
 	for _, c := range []struct {
 		what string
 		edit func(*Inputs)
@@ -496,6 +503,12 @@ func TestCheckFlags(t *testing.T) {
 		{"no repo", func(in *Inputs) { in.Repo = "" }},
 		{"a title with a newline", func(in *Inputs) { in.Title = "feat: x\nKiln-Run: other" }},
 		{"a title of 257 bytes", func(in *Inputs) { in.Title = strings.Repeat("a", 257) }},
+		{"an uppercase session", func(in *Inputs) { in.Resume = &Resume{"run0", strings.ToUpper(testSession)} }},
+		{"--fork-session as the session", func(in *Inputs) { in.Resume = &Resume{"run0", "--fork-session"} }},
+		{"a session without dashes", func(in *Inputs) { in.Resume = &Resume{"run0", strings.ReplaceAll(testSession, "-", "")} }},
+		{"its own run's session", func(in *Inputs) { in.Resume = &Resume{"run1", testSession} }},
+		{"a bad run to resume", func(in *Inputs) { in.Resume = &Resume{"../run0", testSession} }},
+		{"no run to resume", func(in *Inputs) { in.Resume = &Resume{"", testSession} }},
 	} {
 		in := good
 		c.edit(&in)
@@ -519,6 +532,155 @@ func TestCommand(t *testing.T) {
 	if g := strings.Join(r.command()[3:], " "); !strings.HasPrefix(g, "sh /work /kiln/base.pack aaa  -p ") {
 		t.Errorf("without a parent the fourth argument is empty: %q", g)
 	}
+
+	// A resumed run resumes by the session's ID, and never forks it.
+	r.parentTree, r.Effort = "bbb", "high"
+	r.resume = &Resume{Run: "run0", Session: testSession}
+	g := strings.Join(r.command()[3:], " ")
+	if !strings.HasSuffix(g, " --model claude-haiku-5-5 --effort high --resume "+testSession) || strings.Contains(g, "fork") {
+		t.Errorf("a resumed run's arguments are\n%s", g)
+	}
+	if fresh := strings.Replace(want, "--effort low", "--effort high", 1) + " --resume " + testSession; g != fresh {
+		t.Errorf("a resumed run's arguments are\n%s\nwant\n%s", g, fresh)
+	}
+}
+
+// testSession is a session_id of the form Claude Code gives.
+const testSession = "0b7c4a7e-2d3f-4c55-9e1a-7f6b5c4d3e2f"
+
+// TestResumable checks which records a run resumes a session from: only a
+// session.tar of directories and regular files under projects/, within the
+// bound, that holds the session's transcript, not empty.
+func TestResumable(t *testing.T) {
+	defer func(m int64) { maxSession = m }(maxSession)
+	maxSession = 1000
+
+	dir := func(name string) tarFile {
+		return tarFile{hdr: tar.Header{Typeflag: tar.TypeDir, Name: name, Mode: 0o700}}
+	}
+	reg := func(name, data string) tarFile {
+		return tarFile{hdr: tar.Header{Typeflag: tar.TypeReg, Name: name, Mode: 0o600, Size: int64(len(data))}, data: data}
+	}
+	transcript := "projects/-work/" + testSession + ".jsonl"
+	good := []tarFile{dir("projects/"), dir("projects/-work/"), reg(transcript, "{}\n"),
+		dir("projects/-work/memory/"), reg("projects/-work/memory/MEMORY.md", "# Memory\n"),
+		dir("projects/-work/" + testSession + "/"), dir("projects/-work/" + testSession + "/tool-results/"),
+		reg("projects/-work/"+testSession+"/tool-results/a.txt", "result\n")}
+	with := func(extra ...tarFile) []tarFile { return append(slices.Clone(good), extra...) }
+
+	for _, c := range []struct {
+		what  string
+		files []tarFile // nil: no session.tar
+		raw   string    // the file's bytes, in place of files
+		ok    bool
+	}{
+		{what: "a good one, with memory and tool results", files: good, ok: true},
+		{what: "none there"},
+		{what: "not a tar", raw: strings.Repeat("not a tar\n", 100)},
+		{what: "an entry outside projects/", files: with(reg("settings.json", "{}"))},
+		{what: "an absolute name", files: with(reg("/projects/-work/x.jsonl", "{}"))},
+		{what: "a name with ..", files: with(reg("projects/../x.jsonl", "{}"))},
+		{what: "a symlink", files: with(tarFile{hdr: tar.Header{Typeflag: tar.TypeSymlink, Name: "projects/-work/link", Linkname: "/etc/passwd", Mode: 0o777}})},
+		{what: "a name given twice", files: with(reg(transcript, "{}\n"))},
+		{what: "a name under a file", files: with(reg("projects/-work/memory/MEMORY.md/x", "{}"))},
+		{what: "over the bound", files: with(reg("projects/-work/big", strings.Repeat("x", 1000)))},
+		{what: "no transcript of the session", files: []tarFile{dir("projects/"), dir("projects/-work/")}},
+		{what: "only another session's transcript", files: []tarFile{dir("projects/"), dir("projects/-work/"),
+			reg("projects/-work/1b7c4a7e-2d3f-4c55-9e1a-7f6b5c4d3e2f.jsonl", "{}\n")}},
+		{what: "an empty transcript", files: []tarFile{dir("projects/"), dir("projects/-work/"), reg(transcript, "")}},
+		{what: "the transcript not under a project", files: []tarFile{dir("projects/"), reg("projects/"+testSession+".jsonl", "{}\n")}},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			runs := t.TempDir()
+			name := filepath.Join(runs, "run0", "session.tar")
+			if c.files != nil || c.raw != "" {
+				data := []byte(c.raw)
+				if c.files != nil {
+					data = writeTar(t, c.files)
+				}
+				writeIn(t, runs, "run0/session.tar", string(data), 0o644)
+			}
+			var before []byte
+			if c.files != nil {
+				before, _ = os.ReadFile(name)
+			}
+			err := Resumable(runs, "run0", testSession)
+			if c.ok && err != nil {
+				t.Errorf("refused: %v", err)
+			}
+			if !c.ok && !errors.Is(err, ErrNotResumable) {
+				t.Errorf("got %v, want a refusal that wraps ErrNotResumable", err)
+			}
+			if c.files != nil {
+				if after, _ := os.ReadFile(name); !bytes.Equal(after, before) {
+					t.Error("the record changed")
+				}
+			}
+			if entries, _ := os.ReadDir(filepath.Join(runs, "run0")); len(entries) > 1 {
+				t.Errorf("the record holds %d files", len(entries))
+			}
+		})
+	}
+	if err := Resumable(t.TempDir(), "run0", strings.ToUpper(testSession)); !errors.Is(err, ErrNotResumable) {
+		t.Errorf("an uppercase session: %v", err)
+	}
+	if err := Resumable(t.TempDir(), "../run0", testSession); !errors.Is(err, ErrNotResumable) {
+		t.Errorf("a bad run ID: %v", err)
+	}
+}
+
+// TestResumeRefusedCreatesNothing checks, through Carry, that a run that
+// starts with a session to resume from a record that cannot be resumed is
+// refused before anything is created, and the record is left as it is.
+func TestResumeRefusedCreatesNothing(t *testing.T) {
+	repo, commit := bareRepo(t, map[string]string{"README.md": "read me\n"})
+	dir := t.TempDir()
+	writeIn(t, dir, "i.md", "Do it.\n", 0o644)
+	runs := filepath.Join(dir, "runs")
+	writeIn(t, runs, "run0/session.tar", "not a tar", 0o644)
+	log := fakeDocker(t)
+	in := Inputs{Repo: repo, Commit: commit, Branch: "kiln/card-1", ID: "run1", Instruction: filepath.Join(dir, "i.md"),
+		Runs: runs, Image: "kiln-run", Proxy: "kiln-proxy", Model: "claude-haiku-5-5", Effort: "low",
+		Resume: &Resume{Run: "run0", Session: testSession}}
+	_, err := Carry(t.Context(), in, func() error { t.Error("starting is called"); return nil }, io.Discard)
+	if !errors.Is(err, ErrNotResumable) {
+		t.Errorf("Carry: %v, want a refusal that wraps ErrNotResumable", err)
+	}
+	data, _ := os.ReadFile(log)
+	if got := strings.Split(strings.TrimSpace(string(data)), "\n"); len(got) != 1 || !strings.HasPrefix(got[0], "ps --all ") {
+		t.Errorf("docker is called with %q, want only the ps of InspectRun", got)
+	}
+	if entries, _ := os.ReadDir(runs); len(entries) != 1 {
+		t.Errorf("the runs' directory holds %d entries, want the earlier record only", len(entries))
+	}
+	if got := readAll(t, filepath.Join(runs, "run0", "session.tar")); got != "not a tar" {
+		t.Errorf("the earlier record changed: %q", got)
+	}
+}
+
+// tarFile is one entry of a tar that TestResumable writes.
+type tarFile struct {
+	hdr  tar.Header
+	data string
+}
+
+// writeTar writes entries into a tar.
+func writeTar(t *testing.T, files []tarFile) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	tw := tar.NewWriter(&b)
+	for _, f := range files {
+		if err := tw.WriteHeader(&f.hdr); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(f.data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
 }
 
 // TestBaseline runs the baseline script on a placed tree, with a global
