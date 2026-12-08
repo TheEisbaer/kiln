@@ -58,6 +58,8 @@ func imageTree() map[string]string {
 	for _, im := range []string{"toolchain", "proxy", "wayout", "run"} {
 		files["images/"+im+"/Dockerfile"] = "FROM scratch\n"
 	}
+	// The toolchain's context also holds Playwright's lock file.
+	files["images/toolchain/package.json"], files["images/toolchain/package-lock.json"] = "{}\n", "{}\n"
 	return files
 }
 
@@ -303,7 +305,7 @@ func TestUpdate(t *testing.T) {
 				var wantFiles []string
 				switch ib.Name {
 				case "kiln-toolchain":
-					wantFiles = []string{"go.mod", "go.sum", "images/toolchain/Dockerfile"}
+					wantFiles = []string{"go.mod", "go.sum", "images/toolchain/Dockerfile", "images/toolchain/package-lock.json", "images/toolchain/package.json"}
 				case "kiln-run":
 					wantFiles = []string{"Dockerfile"}
 				}

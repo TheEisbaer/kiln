@@ -20,14 +20,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The toolchain image of these three files, if main saved one. It
+      # The toolchain image of these five files, if main saved one. It
       # carries the label that check/in-image compares, so a loaded image is
       # not built again; one that does not load is built as before.
       - id: toolchain
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/toolchain.tar
-          key: toolchain-${{ hashFiles('go.mod', 'go.sum', 'images/toolchain/Dockerfile') }}
+          key: toolchain-${{ hashFiles('go.mod', 'go.sum', 'images/toolchain/Dockerfile', 'images/toolchain/package.json', 'images/toolchain/package-lock.json') }}
       - if: steps.toolchain.outputs.cache-hit == 'true'
         run: |
           docker load --quiet --input "$RUNNER_TEMP/toolchain.tar" ||
@@ -43,6 +43,16 @@ jobs:
       - run: check/in-image --check-only
         env:
           KILN_GO_CACHE: ${{ runner.temp }}/go-build
+          KILN_UI_SHOTS: ${{ runner.temp }}/ui-shots
+      # The page's screenshots, for the developer's eyes: also when the check
+      # failed, since a broken page is when they are looked at, and a failed
+      # upload fails nothing, since only the check judges the change.
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-screenshots
+          path: ${{ runner.temp }}/ui-shots
 
   engine:
     runs-on: ubuntu-latest
@@ -87,7 +97,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/toolchain.tar
-          key: toolchain-${{ hashFiles('go.mod', 'go.sum', 'images/toolchain/Dockerfile') }}
+          key: toolchain-${{ hashFiles('go.mod', 'go.sum', 'images/toolchain/Dockerfile', 'images/toolchain/package.json', 'images/toolchain/package-lock.json') }}
       - if: steps.needed.outputs.run == 'true' && steps.toolchain.outputs.cache-hit == 'true'
         run: |
           docker load --quiet --input "$RUNNER_TEMP/toolchain.tar" ||

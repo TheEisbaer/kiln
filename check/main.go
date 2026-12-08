@@ -1,7 +1,8 @@
 // Command check is Kiln's one check command (ADR 0045). Run it from the repo's
 // root, normally through check/in-image. "check engine-tests <package>…"
 // prints the engine tests of each package instead (printEngineTests), for
-// check/in-image to run.
+// check/in-image to run, and "check ui <dir>" takes only the page's
+// screenshots into dir (uiShots).
 package main
 
 import (
@@ -18,13 +19,20 @@ func main() {
 		os.Exit(2)
 	}
 	if len(os.Args) > 1 {
-		if os.Args[1] != "engine-tests" {
-			fmt.Fprintln(os.Stderr, "usage: go run ./check [engine-tests <package>…]")
+		switch {
+		case os.Args[1] == "engine-tests":
+			if err := printEngineTests(os.Stdout, os.DirFS("."), os.Args[2:]); err != nil {
+				fmt.Fprintln(os.Stderr, "check engine-tests:", err)
+				os.Exit(1)
+			}
+		case os.Args[1] == "ui" && len(os.Args) == 3 && os.Args[2] != "":
+			if err := uiShots(".", os.Args[2], os.Stdout); err != nil {
+				fmt.Fprintln(os.Stderr, "check ui:", err)
+				os.Exit(1)
+			}
+		default:
+			fmt.Fprintln(os.Stderr, "usage: go run ./check [engine-tests <package>… | ui <dir>]")
 			os.Exit(2)
-		}
-		if err := printEngineTests(os.Stdout, os.DirFS("."), os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "check engine-tests:", err)
-			os.Exit(1)
 		}
 		return
 	}
@@ -62,6 +70,9 @@ var steps = []step{
 		return run([]string{"GOOS=darwin", "GOARCH=arm64", "CGO_ENABLED=0"}, "go", "build", "-o", os.DevNull, "./...")
 	}},
 	{"test", func() error { return run(nil, "go", "test", "./...") }},
+	// The page with its fixtures in Chromium and WebKit; it needs the
+	// toolchain image's node and browsers.
+	{uiStep, uiCheck},
 	{"dependencies", dependencies},
 	{dockerStep, func() error { return dockerOnlyInSeal(os.DirFS(".")) }},
 	{engineStep, func() error { return engineTestsFound(os.DirFS(".")) }},

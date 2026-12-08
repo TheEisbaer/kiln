@@ -1,0 +1,210 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/TheEisbaer/kiln/internal/web"
+)
+
+func TestUIServer(t *testing.T) {
+	page, policy, err := web.ReadPage("../internal/web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := "../internal/web/testdata/ui/normal"
+	f, err := readUIFixture(dir, "normal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.card() != "35" {
+		t.Fatalf("the fixture's card is %q, want 35", f.card())
+	}
+	srv := httptest.NewServer(uiServer(page, policy, f))
+	defer srv.Close()
+
+	do := func(method, path string) (*http.Response, []byte) {
+		t.Helper()
+		req, err := http.NewRequest(method, srv.URL+path, strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for h, want := range map[string]string{"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"} {
+			if got := resp.Header.Get(h); got != want {
+				t.Errorf("%s %s: %s is %q, want %q", method, path, h, got, want)
+			}
+		}
+		return resp, body
+	}
+	file := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+
+	resp, body := do("GET", "/")
+	if resp.StatusCode != 200 || !bytes.Equal(body, page) {
+		t.Errorf("GET /: %d, and the body is the page: %v", resp.StatusCode, bytes.Equal(body, page))
+	}
+	if got := resp.Header.Get("Content-Security-Policy"); got != policy {
+		t.Errorf("GET /: the policy is %q, want %q", got, policy)
+	}
+	if got := resp.Header.Get("X-Frame-Options"); got != "DENY" {
+		t.Errorf("GET /: X-Frame-Options is %q", got)
+	}
+	if got := resp.Header.Get("Content-Type"); got != "text/html; charset=utf-8" {
+		t.Errorf("GET /: Content-Type is %q", got)
+	}
+
+	for path, want := range map[string][]byte{"/api/board": file("board.json"), "/api/cards/35": file("cards/35.json")} {
+		resp, body := do("GET", path)
+		if resp.StatusCode != 200 || !bytes.Equal(body, want) {
+			t.Errorf("GET %s: %d, and the body is the file's: %v", path, resp.StatusCode, bytes.Equal(body, want))
+		}
+	}
+
+	for path, id := range map[string]string{"/api/cards/12x": "12x", "/api/cards/36": "36"} {
+		resp, body := do("GET", path)
+		var got struct{ Error string }
+		if err := json.Unmarshal(body, &got); err != nil || resp.StatusCode != 404 || got.Error != "there is no card "+id+" in the fixture" {
+			t.Errorf("GET %s: %d %s, want 404 with the fixture's error", path, resp.StatusCode, body)
+		}
+	}
+	for _, path := range []string{"/favicon.ico", "/api/boards", "/index.html"} {
+		if resp, _ := do("GET", path); resp.StatusCode != 404 {
+			t.Errorf("GET %s: %d, want 404", path, resp.StatusCode)
+		}
+	}
+	for _, path := range []string{"/api/cards", "/api/cards/35/decide", "/"} {
+		if resp, _ := do("POST", path); resp.StatusCode != 403 {
+			t.Errorf("POST %s: %d, want 403", path, resp.StatusCode)
+		}
+	}
+}
+
+// standIn is a stand-in for node: it writes the files named by UI_NAMES into
+// its second argument, but UI_SKIP, unless UI_EXIT is set; then it prints a
+// line and exits with it. It keeps its arguments in UI_ARGS.
+const standIn = `#!/bin/sh
+printf '%s\n' "$@" >"$UI_ARGS"
+if [ -n "$UI_EXIT" ]; then
+    echo "the stand-in fails"
+    exit "$UI_EXIT"
+fi
+for name in $UI_NAMES; do
+    [ "$name" = "$UI_SKIP" ] || : >"$2/$name"
+done
+`
+
+func TestUIShots(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "node"), []byte(standIn), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	var fixtures []uiFixture
+	for _, name := range uiFixtureNames {
+		f, err := readUIFixture(filepath.Join("..", "internal", "web", "testdata", "ui", name), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixtures = append(fixtures, f)
+	}
+	names := uiShotNames(fixtures)
+	if len(names) != 60 {
+		t.Fatalf("%d names, want 60", len(names))
+	}
+	argsFile := filepath.Join(t.TempDir(), "args")
+	t.Setenv("UI_ARGS", argsFile)
+	t.Setenv("UI_NAMES", strings.Join(names, " "))
+
+	shots := func(t *testing.T, skip, exit string) (string, string, error) {
+		t.Helper()
+		t.Setenv("UI_SKIP", skip)
+		t.Setenv("UI_EXIT", exit)
+		dir := filepath.Join(t.TempDir(), "shots")
+		var out bytes.Buffer
+		err := uiShots("..", dir, &out)
+		return dir, out.String(), err
+	}
+
+	t.Run("every file", func(t *testing.T) {
+		dir, out, err := shots(t, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "60 screenshots in " + dir; !strings.Contains(out, want) {
+			t.Errorf("the output lacks %q:\n%s", want, out)
+		}
+		args, err := os.ReadFile(argsFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSpace(string(args)), "\n")
+		if len(lines) != 5 || lines[0] != filepath.Join("..", "check", "ui", "shots.js") || lines[1] != dir {
+			t.Fatalf("node's arguments are %q", lines)
+		}
+		for i, want := range []string{"normal=http://127.0.0.1:*=35", "worst=http://127.0.0.1:*=2018", "empty=http://127.0.0.1:*"} {
+			if ok, _ := filepath.Match(want, lines[2+i]); !ok {
+				t.Errorf("node's argument %q does not match %q", lines[2+i], want)
+			}
+		}
+	})
+
+	t.Run("a file missing", func(t *testing.T) {
+		_, _, err := shots(t, "empty-webkit-dark-800.png", "")
+		if err == nil || !strings.Contains(err.Error(), "1 of 60 screenshots are missing") || !strings.Contains(err.Error(), "\nempty-webkit-dark-800.png") {
+			t.Errorf("the error is %v, want empty-webkit-dark-800.png named as missing", err)
+		}
+	})
+
+	t.Run("node fails", func(t *testing.T) {
+		_, out, err := shots(t, "", "3")
+		if err == nil || !strings.Contains(err.Error(), "exit status 3") || !strings.Contains(err.Error(), "the stand-in fails") {
+			t.Errorf("the error is %v, want node's exit and its output", err)
+		}
+		if !strings.Contains(out, "the stand-in fails") {
+			t.Errorf("node's output is not shown: %q", out)
+		}
+	})
+
+	t.Run("old files", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "shots")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"normal-chromium-light-1440.png", "foreign.png"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("old"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Setenv("UI_SKIP", "normal-chromium-light-1440.png")
+		t.Setenv("UI_EXIT", "")
+		err := uiShots("..", dir, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "\nnormal-chromium-light-1440.png") {
+			t.Errorf("the error is %v, want the old shot removed and named as missing", err)
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, "foreign.png")); err != nil || string(b) != "old" {
+			t.Errorf("a foreign file was touched: %q, %v", b, err)
+		}
+	})
+}

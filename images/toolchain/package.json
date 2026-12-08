@@ -1,0 +1,9 @@
+{
+  "name": "kiln-toolchain-ui",
+  "private": true,
+  "description": "Playwright's library for check/ui, installed into the toolchain image by npm ci; its version is the Playwright image's.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

@@ -22,10 +22,24 @@ not read by the check command.
 
 ### The Go image
 
-- **For:** The toolchain image of this repo (`images/toolchain/`), in which the check runs on the Git host's runner and on the developer's machine. The image also carries the Go modules of `go.mod` and `go.sum`, downloaded when it is built, and has the module proxy turned off (ADR 0057).
+- **For:** Go in the toolchain image, copied from it (`COPY --from`), pinned by digest. The toolchain image (`images/toolchain/`) is the one in which the check runs on the Git host's runner and on the developer's machine; it also carries the Go modules of `go.mod` and `go.sum`, downloaded when it is built, and has the module proxy turned off (ADR 0057).
 - **Looked at:** Installing Go from its release archive onto a plain base image, which would make the image ours to maintain for no gain; the Alpine variant of the Go image, which has no advantage for a program without C code.
 - **Why this one:** It is the official `golang` image of Docker Hub's library, maintained by the Docker library maintainers (`github.com/docker-library/golang`) with the Go project's own toolchain from go.dev inside; that toolchain builds the core (ADR 0037), and the image is pinned by digest so that a moved tag changes nothing.
 - **Licence:** Go is BSD-3-Clause. The Debian packages in the image carry their own licences; none of them becomes part of Kiln's programs.
+
+### The Playwright image
+
+- **For:** The base of the toolchain image (`images/toolchain/`), with Node.js, Chromium, WebKit and their system libraries, so that the check and sealed runs can drive the page with the network off.
+- **Looked at:** Installing the browsers' system libraries with `apt-get` onto the Go image, which needs Playwright's own dependency list and the package index at build time; the Playwright image's `jammy` and `resolute` variants, of which `noble` (Ubuntu 24.04 LTS) is the plain tag's own.
+- **Why this one:** It is Playwright's own, built with the browsers that its library of the same version finds, and pinned by version and digest (`mcr.microsoft.com/playwright:v1.65.2-noble`, `sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5`) so that a moved tag changes nothing.
+- **Licence:** The image's build files are Apache-2.0. Chromium is BSD-3-Clause with others, WebKit is LGPL-2.1 and BSD, Firefox MPL-2.0 and Node.js MIT, and Ubuntu's packages carry their own. None becomes part of Kiln's programs.
+
+### Playwright's library (`playwright-core`)
+
+- **For:** `check/ui/shots.js`, which drives Chromium and WebKit for the page's screenshots (`go run ./check ui`).
+- **Looked at:** The `playwright` package, which adds the test runner; Puppeteer, which has no WebKit; a Go port of Playwright, a Go module that fetches a Node driver of its own.
+- **Why this one:** One package with no dependencies, at the image's version (1.65.2), from `images/toolchain/package-lock.json` with its sha512, installed by `npm ci --ignore-scripts`, so that no script of it runs.
+- **Licence:** Apache-2.0. It is fetched into the toolchain image when that is built, never committed or shipped.
 
 ### jq
 
@@ -46,6 +60,13 @@ not read by the check command.
 - **For:** Restoring and saving the two caches in `.github/workflows/`, the toolchain image and Go's build cache: `actions/cache/restore` in both workflows, `actions/cache/save` in `cache.yml` only.
 - **Looked at:** `docker/build-push-action` with BuildKit's `gha` backend, which needs a second builder or the containerd image store, the cache token in the build's step, and changes to every image build in the tests; calling the cache service by hand.
 - **Why this one:** It is the Git host's own action, it has restore and save as separate actions, and it honours `cache-mode`. Pinned by commit (`actions/cache` v6.1.0, `55cc8345863c7cc4c66a329aec7e433d2d1c52a9`) because a tag can move.
+- **Licence:** MIT.
+
+### The upload-artifact action
+
+- **For:** Uploading the page's screenshots from the job `unit` of `.github/workflows/check.yml`, as the artifact `ui-screenshots`.
+- **Looked at:** None, since the Git host's own action is the way to keep a job's files.
+- **Why this one:** It is the Git host's own action, pinned by commit (`actions/upload-artifact` v7.0.2, `cf430e030ddbb5b0abf93d22962f4752f3646cd9`) because a tag can move.
 - **Licence:** MIT.
 
 ### Claude Code
