@@ -432,7 +432,10 @@ func do(ctx context.Context, in Inputs, out, errOut io.Writer) (int, error) {
 // A run that starts with Resume set is refused before anything is made when
 // Resumable refuses the earlier run's record; the error wraps
 // ErrNotResumable. A container that is there resumes the session of its
-// labels, or none, whatever Resume says.
+// labels, or none, whatever Resume says. Every placing checks the record with
+// Resumable again before it opens session.tar, also a placing again into a
+// container that never started; a refusal there fails the step, as a missing
+// session.tar does.
 func Carry(ctx context.Context, in Inputs, starting func() error, notes io.Writer) (Verdict, error) {
 	rec, err := carry(ctx, in, io.Discard, io.Discard, notes, starting, true)
 	if err != nil {
@@ -694,7 +697,7 @@ func (r *run) create(ctx context.Context, starting func() error, stored bool, st
 	// written again into a container that was placed into before.
 	// A laid-over run's /work is the work tree's, and the card's
 	// configuration goes beside it. A resumed run gets the earlier run's
-	// session.tar at every placing, read from the record and never changed.
+	// session.tar at every placing, checked by Resumable each time, read from the record and never changed.
 	entries := r.entries
 	if r.mainTree != "" {
 		entries = r.workEntries
@@ -717,6 +720,11 @@ func (r *run) create(ctx context.Context, starting func() error, stored bool, st
 		base, err = basePack(ctx, r.Repo, trees...)
 	}
 	var session io.Reader
+	if err == nil && r.resume != nil {
+		if err = Resumable(r.Runs, r.resume.Run, r.resume.Session); err != nil {
+			err = fmt.Errorf("the session of run %s to place: %w", r.resume.Run, err)
+		}
+	}
 	if err == nil && r.resume != nil {
 		var f *os.File
 		if f, err = os.Open(filepath.Join(r.Runs, r.resume.Run, sessionTar)); err == nil {
