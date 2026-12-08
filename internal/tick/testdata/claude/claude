@@ -19,6 +19,24 @@
 #   otherwise, and appends a line to NOTES.md, which a
 #   review run must not save.
 #
+# It keeps a session as Claude Code does. Without --resume, it takes a new
+# session ID from /proc/sys/kernel/random/uuid and creates its transcript
+# /home/kiln/.claude/projects/-work/<id>.jsonl. With --resume <id>, it takes
+# the first /home/kiln/.claude/projects/*/<id>.jsonl; with none, it does what
+# Claude Code 2.1.332 does: "No conversation found with session ID: <id>" on
+# standard error, one error_during_execution result of 0 turns and cost 0,
+# and exit 1, with no system/init. Before anything else, it appends a line
+# {"kiln-stand-in":"run"} and the instruction to the transcript. It prints the
+# session_id in system/init and in the result, whose total_cost_usd is 0.0001
+# times the runs in the transcript, as a resumed session reports the whole
+# conversation.
+#
+# The card's word kiln-case-<name> and the words kiln-stand-in-* below are
+# read from the whole transcript, since a resumed instruction does not hold
+# the card; kiln-stand-in-gate alone is read from this instruction, so a
+# resumed run never waits at a gate of a new container. The parts, such as
+# "## The last review", are read from this instruction alone.
+#
 # A word in the instruction, which comes on standard input, changes that:
 # kiln-stand-in-gate makes it wait for /tmp/gate first; kiln-stand-in-nospec
 # makes it write no spec, kiln-stand-in-longspec one of 262,145 bytes, and
@@ -41,21 +59,47 @@
 # here has no counterpart of the same JSON type in the real output.
 set -eu
 model=
+resume=
 while [ $# -gt 0 ]; do
     case "$1" in
         --model) model=$2; shift 2 ;;
+        --resume) resume=$2; shift 2 ;;
         *) shift ;;
     esac
 done
 instruction=$(cat)
-printf '{"type":"system","subtype":"init","model":"%s","claude_code_version":"2.1.332"}\n' "$model"
+projects=/home/kiln/.claude/projects
+if [ -n "$resume" ]; then
+    session=$resume
+    transcript=
+    for f in "$projects"/*/"$session.jsonl"; do
+        if [ -f "$f" ]; then transcript=$f; break; fi
+    done
+    if [ -z "$transcript" ]; then
+        printf 'No conversation found with session ID: %s\n' "$session" >&2
+        printf '{"type":"result","subtype":"error_during_execution","is_error":true,"num_turns":0,"total_cost_usd":0,"session_id":"%s"}\n' "$session"
+        exit 1
+    fi
+else
+    session=$(cat /proc/sys/kernel/random/uuid)
+    mkdir -p "$projects/-work"
+    transcript=$projects/-work/$session.jsonl
+fi
+{
+    printf '{"kiln-stand-in":"run"}\n'
+    printf '%s\n' "$instruction"
+} >> "$transcript"
+told=$(cat "$transcript")
+runs=$(grep -c '^{"kiln-stand-in":"run"}$' "$transcript" || true)
+cost=$(awk -v n="$runs" 'BEGIN { printf "%.4f", n * 0.0001 }')
+printf '{"type":"system","subtype":"init","model":"%s","claude_code_version":"2.1.332","session_id":"%s"}\n' "$model" "$session"
 printf '{"type":"assistant","message":{"content":[{"type":"text","text":"Reading the card."},{"type":"tool_use","name":"Bash","input":{"command":"cat NOTES.md","description":"Read the notes"}}]}}\n'
 case "$instruction" in
     *kiln-stand-in-gate*)
         touch /tmp/waiting
         while [ ! -e /tmp/gate ]; do sleep 0.05; done ;;
 esac
-word=$(printf '%s\n' "$instruction" | grep -o 'kiln-case-[a-z0-9-]*' | head -n 1 || true)
+word=$(printf '%s\n' "$told" | grep -o 'kiln-case-[a-z0-9-]*' | head -n 1 || true)
 {
     for f in CLAUDE.md pkg/AGENTS.md .claude/hooks/check.sh; do
         printf '== %s\n' "$f"
@@ -67,16 +111,22 @@ word=$(printf '%s\n' "$instruction" | grep -o 'kiln-case-[a-z0-9-]*' | head -n 1
 } > /kiln/out/seen.txt
 case "$instruction" in
     "# Implement a card"*)
-        case "$instruction" in
+        case "$told" in
             *kiln-stand-in-nochange*) ;;
-            *"## The last review"*) printf 'A fix after the review.\n' >> NOTES.md ;;
-            *) printf 'A line from the implement run.\n' >> NOTES.md ;;
+            *) case "$instruction" in
+                *"## The last review"*) printf 'A fix after the review.\n' >> NOTES.md ;;
+                *) printf 'A line from the implement run.\n' >> NOTES.md ;;
+            esac ;;
         esac
-        case "$instruction" in
-            *kiln-stand-in-config*"## The last review"*)
+        case "$told" in
+            *kiln-stand-in-config*) config=1 ;;
+            *) config= ;;
+        esac
+        case "$config$instruction" in
+            1*"## The last review"*)
                 printf 'A fix of the configuration.\n' >> /kiln/card-config/CLAUDE.md
                 printf 'dropped\n' >> CLAUDE.md ;;
-            *kiln-stand-in-config*)
+            1*)
                 printf 'The card'"'"'s CLAUDE.md.\n' > CLAUDE.md
                 printf 'The card'"'"'s AGENTS.md.\n' > pkg/AGENTS.md
                 printf 'The card'"'"'s hook.\n' > .claude/hooks/check.sh
@@ -87,7 +137,7 @@ case "$instruction" in
         printf '# Report %s\n\nAppended a line to NOTES.md.\n' "$word" > /kiln/out/report.md
         printf 'Adds a line to NOTES.md (%s).\n\nChecked by reading NOTES.md.\n' "$word" > /kiln/out/pull-request.md ;;
     "# Review a change"*)
-        case "$instruction" in
+        case "$told" in
             *kiln-stand-in-alwaysback*) printf 'Verdict: goes back\n\n1. The spec: NOTES.md lacks the fix.\n' ;;
             *"A fix after the review."*) printf 'Verdict: passes\n\nThe fix is in.\n' ;;
             *kiln-stand-in-goesback*) printf 'Verdict: goes back\n\n1. The spec: NOTES.md lacks the fix.\n' ;;
@@ -96,15 +146,15 @@ case "$instruction" in
         printf 'A line from the review.\n' >> NOTES.md ;;
     *)
         spec=/kiln/out/spec.md
-        case "$instruction" in
+        case "$told" in
             *kiln-stand-in-nospec*) ;;
             *kiln-stand-in-longspec*) head -c 262145 /dev/zero | tr '\0' x > "$spec" ;;
             *kiln-stand-in-escape*) printf '# Spec\n\033[2J\033]0;kiln\007\r\377\n' > "$spec" ;;
             *) printf '# Spec %s\n\nPull request title: `feat: %s`\n\n## 1. What will be built\n\n## 2. How to tell it works\n\n## 3. What was found\n\n## 4. Left out\n\n## 5. Questions\n' "$word" "$word" > "$spec" ;;
         esac
-        case "$instruction" in
+        case "$told" in
             *kiln-stand-in-fail*) exit 1 ;;
         esac
         printf 'A line from the run.\n' >> NOTES.md ;;
 esac
-printf '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"total_cost_usd":0.0001}\n'
+printf '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"total_cost_usd":%s,"session_id":"%s"}\n' "$cost" "$session"

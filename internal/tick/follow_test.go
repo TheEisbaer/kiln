@@ -3,6 +3,7 @@ package tick
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -120,6 +121,58 @@ type fakeEngine struct {
 	// The cards whose Carry of a running container breaks off with an error
 	// at once, so that the next tick looks at the container again.
 	breakOff map[int64]bool
+	// The cards whose runs have Claude Code sessions (resume_test.go): a
+	// finished run's verdict has a lowercase UUID as its session, from the
+	// card and the run's number, or the session it resumed, and its record
+	// a session.tar that holds it. Other cards' runs have the session "fake",
+	// which run.Resumable refuses. resumes is the session each run's
+	// container was created to resume, as its labels name it; resumedCost
+	// the cost a card's resumed runs report, 0.0002 when not given;
+	// noSession the cards whose verdicts have no session; and forgets the
+	// cards whose records name no resume, as from a core from before
+	// resuming.
+	runInputs   map[string]run.Inputs // the inputs of each run's last Carry, by the run's ID
+	sessions    map[int64]bool
+	resumes     map[string]*run.Resume
+	resumedCost map[int64]float64
+	noSession   map[int64]bool
+	forgets     map[int64]bool
+}
+
+// fakeSession is the session of a fake run of a card in sessions that starts
+// fresh: a lowercase UUID made from the card and the run's number.
+func fakeSession(id string) string {
+	parts := strings.Split(id, "-")
+	n, _ := strconv.ParseInt(parts[len(parts)-1], 10, 64)
+	return fmt.Sprintf("%08x-0000-4000-8000-%012x", cardOf(id), n)
+}
+
+// writeSessionTar writes a run's session.tar holding the transcript of the
+// session, as the tar of /home/kiln/.claude/projects, unless it is there.
+func writeSessionTar(runs, id, session string) error {
+	name := filepath.Join(runs, id, "session.tar")
+	if there, err := exists(name); err != nil || there {
+		return err
+	}
+	var b bytes.Buffer
+	tw := tar.NewWriter(&b)
+	body := []byte(`{"type":"user","sessionId":"` + session + `"}` + "\n")
+	for _, h := range []*tar.Header{
+		{Name: "projects/", Typeflag: tar.TypeDir, Mode: 0o700},
+		{Name: "projects/-work/", Typeflag: tar.TypeDir, Mode: 0o700},
+		{Name: "projects/-work/" + session + ".jsonl", Typeflag: tar.TypeReg, Mode: 0o600, Size: int64(len(body))},
+	} {
+		if err := tw.WriteHeader(h); err != nil {
+			return err
+		}
+	}
+	if _, err := tw.Write(body); err != nil {
+		return err
+	}
+	if err := tw.Close(); err != nil {
+		return err
+	}
+	return os.WriteFile(name, b.Bytes(), 0o600)
 }
 
 // imageBuild is a call of BuildImage, with the names in its context, and its
@@ -221,7 +274,9 @@ func newFakeEngine() *fakeEngine {
 		outcomes: map[int64][]string{}, outcome: map[string]string{}, inspected: map[string]int{},
 		startFails: map[int64]int{}, otherInstruction: map[int64]bool{}, docsFail: map[int64]error{},
 		removeFails: map[string]bool{}, breakOff: map[int64]bool{}, proposals: map[int64]string{}, volumes: map[string]bool{},
-		mounts: map[string]string{}, volumeUsers: map[string]int{}, foreign: map[string]string{}, rmFails: map[string]string{}}
+		mounts: map[string]string{}, volumeUsers: map[string]int{}, foreign: map[string]string{}, rmFails: map[string]string{},
+		sessions: map[int64]bool{}, resumes: map[string]*run.Resume{}, resumedCost: map[int64]float64{}, noSession: map[int64]bool{},
+		forgets: map[int64]bool{}, runInputs: map[string]run.Inputs{}}
 }
 
 // FillCache records the fill, makes its volume afresh, unproven, as the
@@ -545,6 +600,7 @@ func (e *fakeEngine) Carry(ctx context.Context, in run.Inputs, starting func() e
 	e.carrying[card]++
 	e.carried[card]++
 	e.inputs[card] = in
+	e.runInputs[in.ID] = in
 	e.models[in.ID] = in.Model
 	if e.carrying[card] > 1 {
 		e.twice = append(e.twice, card)
@@ -596,11 +652,13 @@ func (e *fakeEngine) Carry(ctx context.Context, in run.Inputs, starting func() e
 		return run.Verdict{}, fmt.Errorf("the run asks for 6 CPUs and the engine has 4, as the test has it: %w", seal.ErrCPUs)
 	}
 	if !there {
+		e.mu.Lock()
 		if in.Cache != nil {
-			e.mu.Lock()
 			e.mounts[in.ID] = in.Cache.Volume
-			e.mu.Unlock()
 		}
+		// As the labels kiln.resume-run and kiln.resume-session.
+		e.resumes[in.ID] = in.Resume
+		e.mu.Unlock()
 		e.set(in.ID, "created")
 		status = "created"
 		if err := e.wait(ctx, card, "add"); err != nil {
@@ -663,6 +721,33 @@ func ptr[T any](v T) *T { return &v }
 func (e *fakeEngine) verdict(in run.Inputs) run.Verdict {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	v := e.outcomeVerdict(in)
+	card := cardOf(in.ID)
+	if !e.sessions[card] {
+		return v
+	}
+	res := e.resumes[in.ID]
+	if res != nil && !e.forgets[card] {
+		v.Resumed = res
+	}
+	if !v.Finished {
+		return v
+	}
+	v.Session = fakeSession(in.ID)
+	if res != nil {
+		v.Session, v.Cost = res.Session, ptr(cmp.Or(e.resumedCost[card], 0.0002))
+	}
+	if err := writeSessionTar(in.Runs, in.ID, v.Session); err != nil {
+		panic(err)
+	}
+	if e.noSession[card] {
+		v.Session = ""
+	}
+	return v
+}
+
+// outcomeVerdict is verdict before the sessions, under the fake's lock.
+func (e *fakeEngine) outcomeVerdict(in run.Inputs) run.Verdict {
 	outcome, ok := e.outcome[in.ID]
 	if !ok {
 		if next := e.outcomes[cardOf(in.ID)]; len(next) > 0 {
@@ -684,12 +769,13 @@ func (e *fakeEngine) verdict(in run.Inputs) run.Verdict {
 	if outcome == "" && e.fail[cardOf(in.ID)] {
 		return run.Verdict{Reason: "exit 1, no result, not saved", Saved: "not saved"}
 	}
+	v := run.Verdict{Finished: true, Reason: "exit 0, result success, 1 turns, $0.0001, no change", Hosts: in.Hosts, Saved: "no change",
+		Cost: ptr(0.0001), Session: "fake"}
 	if !in.SkipSave && e.saves[cardOf(in.ID)] {
-		return run.Verdict{Finished: true, Reason: "exit 0, result success, 1 turns, $0.0001, saved", Saved: "5a7ed" + in.ID,
+		v = run.Verdict{Finished: true, Reason: "exit 0, result success, 1 turns, $0.0001, saved", Saved: "5a7ed" + in.ID,
 			Cost: ptr(0.0001), Session: "fake"}
 	}
-	return run.Verdict{Finished: true, Reason: "exit 0, result success, 1 turns, $0.0001, no change", Hosts: in.Hosts, Saved: "no change",
-		Cost: ptr(0.0001), Session: "fake"}
+	return v
 }
 
 // seen is what the fake has seen so far.

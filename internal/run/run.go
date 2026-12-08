@@ -90,8 +90,9 @@ type Inputs struct {
 	// (ADR 0053); nil, the run starts a fresh session. It is not among the
 	// labels a repeat must match: a repeat into a container that is there
 	// keeps the session that container was created with, or none, as it does
-	// Parent and Main. `kiln run` by hand has no flag for it. No core sets it
-	// yet.
+	// Parent and Main. `kiln run` by hand has no flag for it. The tick sets it
+	// for an implement run that gets its own work back
+	// (internal/tick/resume.go).
 	Resume *Resume
 	// Activity, when it is set, is handed what the run does while it is
 	// followed (step 4), as it comes: the screen's activity. It is not

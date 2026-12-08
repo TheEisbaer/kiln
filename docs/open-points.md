@@ -53,10 +53,7 @@ The spec for a card settles the points listed for it and removes them here in th
 - **The card that lets the settings change while the core runs.** A settings file is read again by every core at its start, also by the new core of an update. A file that the developer broke while the core ran makes that new core refuse to start, before it opens the store, and the update counts as failed. The previous program refuses the same file before it puts the store's copy back or turns automatic merging off, so merging stays on; its non-zero exit ends the launcher, and the update is blamed for the file. The store is as its copy, since neither core opened it (2026-11-25).
 - **Relative paths under the launcher.** `--data`, `--repo` and `--page` given relative to `kiln launch`, or a relative `KILN_DATA` or `KILN_REPO` given to `scripts/kiln-up`, are made absolute by each core at its own start, from the launcher's directory as it is then. A directory removed or renamed while Kiln runs makes the next core, after a crash or at an update, miss them, and at an update that is a failed update. `--settings` is refused relative and made absolute by the script (2026-11-25).
 - **The measures card (ADR 0042, rule 2).** Starting is not an intervention. A `start` after a dropped predecessor is a start that the developer had to make, and whether it counts is that card's call (2026-11-24).
-- **The cards that resume a sent-back stage** (ADR 0053). Built so far: a run resumes an earlier run's session from its record, in a new container and on another model (docs/settled.md, ADR 0053). Still open:
-  - which run's session the core resumes, and when it starts fresh (rule 2);
-  - what a resumed run is told;
-  - the reason on the core's output and in the run's entry;
+- **The cards that resume a sent-back stage** (ADR 0053). Built so far: a run resumes an earlier run's session from its record, in a new container and on another model, and an implement run that gets its own work back resumes it (docs/settled.md, ADR 0053). Still open:
   - resuming a spec that is sent back;
   - a resume that Claude Code cannot read, which ends the run before `system/init` (docs/settled.md).
 

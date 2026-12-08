@@ -890,6 +890,44 @@ echo "https://git.example/pull/$KILN_CARD"`
 		if strings.Contains(string(readFile(t, c.instructionOf(2))), "## The last review") {
 			t.Error("the first implement run was told a review")
 		}
+		// The second implement run resumes the first one's session: its
+		// record names it, both have the one session in the store, the
+		// card's implement cost counts it once, and it is told the resumed
+		// instruction without the card, whose word the stand-in still reads
+		// from the transcript.
+		var rec struct {
+			Inputs struct{ Resume *run.Resume }
+		}
+		if err := json.Unmarshal(readFile(t, filepath.Join(c.data, "runs", c.runOf(4), "result.json")), &rec); err != nil {
+			t.Fatal(err)
+		}
+		s = f.open(t, c)
+		runs, err := s.Runs(1)
+		s.Close()
+		if err != nil || len(runs) != 5 {
+			t.Fatalf("the card's runs are %+v (%v)", runs, err)
+		}
+		session := runs[1].Cost.Session
+		if want := (run.Resume{Run: c.runOf(2), Session: session}); rec.Inputs.Resume == nil || *rec.Inputs.Resume != want || session == "" {
+			t.Errorf("run 4's record resumes %+v, want %+v", rec.Inputs.Resume, want)
+		}
+		if runs[3].Cost.Session != session {
+			t.Errorf("run 4 has the session %q, want run 2's %q", runs[3].Cost.Session, session)
+		}
+		for _, n := range []int{0, 2, 4} {
+			if other := runs[n].Cost.Session; other == "" || other == session {
+				t.Errorf("run %d has the session %q, want another than run 2's", n+1, other)
+			}
+		}
+		if got := store.CostOf(runs).Implement.USD; got < 0.0002-1e-9 || got > 0.0002+1e-9 {
+			t.Errorf("the card's implement cost is %v, want 0.0002", got)
+		}
+		if !strings.HasPrefix(told, "# Implement a card, resumed\n") || strings.Contains(told, "## The card") || strings.Contains(told, "## The approved spec") {
+			t.Errorf("the second implement run was told\n%s\nwant the resumed instruction alone", told)
+		}
+		if report := f.document(t, c, 4); !strings.Contains(report, "kiln-case-back") {
+			t.Errorf("run 4's report is %q, want the card's word", report)
+		}
 		// The review after the send-back is told the update, which holds the
 		// fix and not the first implement run's line.
 		review := string(readFile(t, c.instructionOf(5)))
