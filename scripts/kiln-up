@@ -113,7 +113,7 @@ mkdir -p "$cache" "$data"
 
 # digest prints the SHA-256 of the files under the given paths of the source,
 # by name, and of what comes on standard input, which is empty or the digest
-# of the image it is built from. For the toolchain's three files it is the
+# of the image it is built from. For the toolchain's five files it is the
 # same as check/in-image's label kiln.context.
 digest() {
     d=$(
@@ -146,7 +146,7 @@ image() {
     echo "$name: built"
 }
 
-toolchain=$(digest go.mod go.sum images/toolchain/Dockerfile </dev/null)
+toolchain=$(digest go.mod go.sum images/toolchain/Dockerfile images/toolchain/package.json images/toolchain/package-lock.json </dev/null)
 # The label is check/in-image's, which then does not build the image again. An
 # image of the name with another label, as one check/in-image built from
 # another checkout, is built again.
@@ -154,7 +154,7 @@ if [ "$(docker image inspect --format '{{index .Config.Labels "kiln.context"}}' 
     rm -f "$cache/kiln-toolchain.sha256"
 fi
 image kiln-toolchain "$toolchain" sh -c '
-    tar -cf - go.mod go.sum images/toolchain/Dockerfile |
+    tar -cf - go.mod go.sum images/toolchain/Dockerfile images/toolchain/package.json images/toolchain/package-lock.json |
         docker build --label "kiln.context=$1" --tag kiln-toolchain --file images/toolchain/Dockerfile -' sh "$toolchain"
 # Each digest is taken first, so that a digest that fails stops the script.
 # The proxy and the way out only compile from the toolchain's module cache,

@@ -1,0 +1,18 @@
+{
+"instance":"studio",
+"build":"",
+"version":"3f9c2a1e7b4d5c6a8e9f0b1c2d3e4f5a6b7c8d9e",
+"repo":"/Users/dev/src/kiln",
+"repos":[
+{"name":"kiln","copy":"/Users/dev/src/kiln","limit":3,"in_progress":0}
+],
+"instance_limit":{"limit":3,"in_progress":0},
+"models":{"spec":"claude-opus-5-5","implement":"claude-sonnet-5-5","review":"claude-opus-5-5","sent_back":"claude-opus-5-5"},
+"runs":2,
+"now":"2026-12-08T10:00:00Z",
+"paused":"",
+"merging_off":null,
+"cards":[],
+"proposals":[],
+"measures":{"merged":0,"interventions":0,"per_merged":null,"dropped":0,"needed_fix":0,"proposals":{"made":0,"accepted":0,"dismissed":0},"text":"0 merged · interventions per merged card: – · needed a follow-up fix: 0 of 0 · 0 dropped · proposals: 0 made, 0 accepted, 0 dismissed"}
+}

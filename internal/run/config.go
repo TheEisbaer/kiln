@@ -149,12 +149,31 @@ func overlayTree(ctx context.Context, repo, base string, mainEntries []byte) (st
 		if err != nil {
 			return err
 		}
+		// Every leading directory of main's configuration entries is removed
+		// too (for foo/.claude/x: foo and foo/.claude), so that a card's file
+		// standing there is dropped, and layOver then finds it lost. Git
+		// 2.43 (Ubuntu 24.04's, the toolchain image's) keeps such a file
+		// beside main's entry under it, with or without --replace, and
+		// write-tree then fails; git 2.47 drops it. Removing a path that is
+		// not in the index does nothing.
+		added, err := parseStaged(mainEntries)
+		if err != nil {
+			return err
+		}
+		remove := strings.Split(string(paths), "\x00")
+		for _, e := range added {
+			for dir := path.Dir(e.path); dir != "."; dir = path.Dir(dir) {
+				remove = append(remove, dir)
+			}
+		}
 		// update-index --force-remove needs a work tree; mode 0 removes the
 		// entry in a bare repo as well.
 		null := strings.Repeat("0", len(base))
 		var removals bytes.Buffer
-		for _, p := range strings.Split(string(paths), "\x00") {
-			if p != "" {
+		seen := map[string]bool{}
+		for _, p := range remove {
+			if p != "" && !seen[p] {
+				seen[p] = true
 				fmt.Fprintf(&removals, "0 %s\t%s\x00", null, p)
 			}
 		}

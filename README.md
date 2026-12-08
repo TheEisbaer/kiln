@@ -24,7 +24,7 @@ The steps below are what the script does, and how to do it by hand. Kiln needs a
 1. Build the images. The toolchain image comes first, since the others are built on it. Building the run image downloads the pinned Claude Code. The way out is needed only with `--spec-hosts`.
 
    ```sh
-   tar -cf - go.mod go.sum images/toolchain/Dockerfile |
+   tar -cf - go.mod go.sum images/toolchain/Dockerfile images/toolchain/package.json images/toolchain/package-lock.json |
        docker build --tag kiln-toolchain --file images/toolchain/Dockerfile -
    docker build --tag kiln-proxy --file images/proxy/Dockerfile .
    docker build --tag kiln-wayout --file images/wayout/Dockerfile .

@@ -34,6 +34,13 @@
 # cache, so that the guide's build is a first one, and runs it. The test uses
 # the instance's fixed names and port, so it never runs on the developer's
 # machine.
+#
+# The check takes the page's screenshots (go run ./check ui). On the Git
+# host's runner, KILN_UI_SHOTS names a directory, an absolute path, that is
+# mounted into the check's container, and only into it, for the screenshots,
+# which the workflow then uploads. On the developer's machine the variable is
+# ignored, and the screenshots go with the check's container. The script
+# prints the toolchain image's size in bytes.
 set -eu
 
 usage() {
@@ -88,6 +95,23 @@ if [ -n "$compile" ] && [ -z "$gocache" ]; then
     exit 2
 fi
 [ -n "$gocache" ] && mkdir -p "$gocache"
+
+# The page's screenshots, on the Git host's runner only, as Go's build cache:
+# the directory is mounted writable into the check's container alone, and the
+# workflow uploads it. On the developer's machine they stay in the check's
+# container, which is removed with them.
+shots=
+if [ -n "${KILN_UI_SHOTS-}" ]; then
+    if [ "${GITHUB_ACTIONS-}" = true ]; then
+        case "$KILN_UI_SHOTS" in
+            /*) shots=$KILN_UI_SHOTS ;;
+            *) echo "check/in-image: KILN_UI_SHOTS must be an absolute path" >&2; exit 2 ;;
+        esac
+        mkdir -p "$shots"
+    else
+        echo "check/in-image: KILN_UI_SHOTS is used on the Git host's runner only, and ignored here" >&2
+    fi
+fi
 [ "${GITHUB_ACTIONS-}" = true ] && [ -z "$compile" ] && [ -z "$check_only" ] && [ -z "$install" ] && engine=1
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -124,13 +148,16 @@ engine_target() {
 # A package that --engine-only does not know ends here, before any build.
 [ -n "$only" ] && engine_target
 
-# The context is exactly go.mod, go.sum and the Dockerfile: the image downloads
-# the modules of the first two, and nothing else of the repo is sent to the engine.
-# The image carries the SHA-256 of these three files as the label kiln.context,
-# and an image of that name with the same label is taken as it is: on the
-# runner it is the one loaded from the cache. The names are relative, so the
-# digest does not depend on where the repo is.
-digest=$(cd "$root" && shasum -a 256 go.mod go.sum images/toolchain/Dockerfile | shasum -a 256 | cut -c1-64)
+# The context is exactly go.mod, go.sum, the Dockerfile and Playwright's
+# package.json and package-lock.json: the image downloads the modules of the
+# first two and the package of the last, and nothing else of the repo is sent
+# to the engine. The image carries the SHA-256 of these five files as the
+# label kiln.context, and an image of that name with the same label is taken
+# as it is: on the runner it is the one loaded from the cache. The names are
+# relative, so the digest does not depend on where the repo is.
+# The files are in byte order, as scripts/kiln-up's digest sorts them, so
+# that both give the image the same label.
+digest=$(cd "$root" && shasum -a 256 go.mod go.sum images/toolchain/Dockerfile images/toolchain/package-lock.json images/toolchain/package.json | shasum -a 256 | cut -c1-64)
 # Without this guard an image with no label would match an empty digest.
 case "$digest" in
     "" | *[!0-9a-f]*) digest= ;;
@@ -142,9 +169,10 @@ fi
 if [ "$(docker image inspect --format '{{ index .Config.Labels "kiln.context" }}' "$image" 2>/dev/null || true)" = "$digest" ]; then
     echo "== toolchain image: built from this context before, not built again"
 else
-    tar -C "$root" -cf - go.mod go.sum images/toolchain/Dockerfile |
+    tar -C "$root" -cf - go.mod go.sum images/toolchain/Dockerfile images/toolchain/package.json images/toolchain/package-lock.json |
         docker build --quiet --label "kiln.context=$digest" --tag "$image" --file images/toolchain/Dockerfile - >/dev/null
 fi
+echo "== toolchain image: $(docker image inspect --format '{{.Size}}' "$image") bytes"
 
 # --compile-only: one container compiles everything the check and the engine
 # part compile. A command that fails prints its output and the next one runs:
@@ -356,6 +384,7 @@ if [ -n "$check" ]; then
     docker run --rm --network none \
         --volume "$root:/src:ro" --workdir /src \
         ${gocache:+--volume "$gocache:/gocache" --env GOCACHE=/gocache} \
+        ${shots:+--volume "$shots:/ui-shots" --env KILN_UI_SHOTS=/ui-shots} \
         "$image" go run ./check &
     check_pid=$!
     wait "$check_pid" || status=$?
