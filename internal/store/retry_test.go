@@ -58,6 +58,13 @@ func TestRetrying(t *testing.T) {
 			end(t, s, card, "r1", refusedRun, RefusedReason)
 			end(t, s, card, "r2", refusedRun, RefusedReason)
 		}, false, "", note},
+		{"after a resumed run that could not start", func(t *testing.T, s *Store, card int64) {
+			end(t, s, card, "r1", firstFailed, FreshPrefix+firstFailed)
+		}, false, "", note},
+		{"after a fresh run's failure that followed one", func(t *testing.T, s *Store, card int64) {
+			end(t, s, card, "r1", firstFailed, FreshPrefix+firstFailed)
+			end(t, s, card, "r2", secondFailed, RetryPrefix+secondFailed)
+		}, true, secondFailed, note},
 		{"after the developer's again", func(t *testing.T, s *Store, card int64) {
 			end(t, s, card, "r1", firstFailed, RetryPrefix+firstFailed)
 			mustAddRun(t, s, theRun(card, "r2"))

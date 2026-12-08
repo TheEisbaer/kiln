@@ -1171,6 +1171,11 @@ const (
 	// that the upstream refused the credential to, followed by the first
 	// run's reason: the next run is the retry still.
 	RefusedRetryPrefix = "the upstream refused the Claude credential on the retry; the retry starts again by the rule once the credential works; the first run: "
+	// FreshPrefix begins the reason of the rule's entry after a resumed run
+	// that ended before Claude Code's system/init, so before the session was
+	// read (ADR 0053), followed by the run's reason. It uses up no retry: the
+	// next run is a first run, and starts fresh.
+	FreshPrefix = "the session could not be resumed, and the rule starts the run fresh; "
 )
 
 // lastEntry reads a card's last entry, with sql.ErrNoRows for a card that has
@@ -1226,8 +1231,10 @@ func (s *Store) Retrying(card int64) (first string, retrying bool, err error) {
 // Note reads the developer's note that a card's next run is told: the note on
 // the entry that made the card wait for a run, when that entry is the
 // developer's; "" otherwise. The rule's entries after a failed or a refused
-// run are passed over, each with the run's entry just before it, so that a
-// retry and a run after a refusal are told what the first run was told. An
+// run, and after a resumed run that could not start (FreshPrefix), are passed
+// over, each with the run's entry just before it, so that a retry, a run
+// after a refusal and a fresh run after a resume that could not start are
+// told what the first run was told. An
 // entry about a proposal is passed over. Only a spec run's instruction uses it:
 // an implement run and a review run are told the developer's notes through
 // Corrections.
@@ -1251,7 +1258,8 @@ func (s *Store) Note(card int64) (string, error) {
 			skip = false // the failed run's own entry
 			continue
 		}
-		if _, retrying := e.retry(); retrying || (e.byRuleAfterFailure() && e.Reason == RefusedReason) {
+		if _, retrying := e.retry(); retrying || (e.byRuleAfterFailure() &&
+			(e.Reason == RefusedReason || strings.HasPrefix(e.Reason, FreshPrefix))) {
 			skip = true
 			continue
 		}

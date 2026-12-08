@@ -307,6 +307,23 @@ func TestRefused(t *testing.T) {
 	}
 }
 
+// TestVerdictBeforeInit checks that a verdict tells a run whose record has
+// no model_seen, as a resume Claude Code cannot read ends (ADR 0053), and only
+// it, as ended before system/init.
+func TestVerdictBeforeInit(t *testing.T) {
+	resume := &Resume{Run: "20261207-120000-abcdef", Session: "6992b7ff-0000-4000-8000-000000000000"}
+	rec := &record{Inputs: RecordInputs{Model: "claude-opus-5-5", Resume: resume},
+		Result: &Result{Subtype: "error_during_execution", IsError: true}, Ending: Ending{ExitCode: 1}, Saved: notSaved}
+	v := verdictOf(rec, false)
+	if !v.BeforeInit || v.Resumed == nil || *v.Resumed != *resume || v.Finished {
+		t.Errorf("the verdict of a resume that could not start is %+v, want BeforeInit, Resumed %+v and not finished", v, resume)
+	}
+	rec.ModelSeen = "claude-opus-5-5"
+	if v := verdictOf(rec, false); v.BeforeInit || v.Resumed == nil {
+		t.Errorf("the verdict of a resumed run past system/init is %+v, want Resumed and not BeforeInit", v)
+	}
+}
+
 // TestActivities checks what following hands to the screen: each text, cut at
 // 500 characters, and each tool use with one line of its input.
 func TestActivities(t *testing.T) {

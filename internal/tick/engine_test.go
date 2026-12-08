@@ -64,6 +64,32 @@ const escapeSpec = "# Spec\n\x1b[2J\x1b]0;kiln\x07\r\xff\n"
 // kiln-case-tick-spec (internal/run/testdata/claude).
 const scriptedSpec = "# Spec of the scripted run\n\n## 1. What will be built\n\nNothing; kiln-case-tick-spec.\n"
 
+// The spec the scripted upstream has the real Claude Code write in the case
+// kiln-case-tick-resumed, and the line a resumed spec run adds to it.
+const (
+	resumedSpec = "# Spec of the resumed run\n\n## 1. What will be built\n\nNothing; kiln-case-tick-resumed.\n"
+	resumedLine = "Resumed.\n"
+)
+
+// sessionOf is the session a run's record says it resumed, and the session_id
+// of its result.
+func sessionOf(t *testing.T, c *testCase, n int) (*run.Resume, string) {
+	t.Helper()
+	var rec struct {
+		Inputs struct{ Resume *run.Resume }
+		Result *struct {
+			SessionID string `json:"session_id"`
+		}
+	}
+	if err := json.Unmarshal(readFile(t, filepath.Join(c.data, "runs", c.runOf(n), "result.json")), &rec); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Result == nil {
+		return rec.Inputs.Resume, ""
+	}
+	return rec.Inputs.Resume, rec.Result.SessionID
+}
+
 // hosts is the list of hosts of the test's cores: a run has a way out, and its
 // card waits for approval. The stand-in does not use it, and the name resolves
 // nowhere, so nothing leaves the engine.
@@ -128,9 +154,9 @@ type fixture struct {
 // TestTick is a large test (ADR 0031, ADR 0048): it needs the container
 // engine. It runs its own binary as `kiln core` with a tick of 50 ms, against
 // a fresh data directory, instance and repo per case, and watches the store
-// and the starts of the instance's containers. Every case but one runs the
-// stand-in for Claude Code; the last runs the pinned Claude Code against
-// internal/run's scripted upstream. Every run is a spec run with a list of
+// and the starts of the instance's containers. Every case but two runs the
+// stand-in for Claude Code; the last two run the pinned Claude Code against
+// internal/run's scripted upstream, the first of them twice, resumed. Every run is a spec run with a list of
 // hosts, unless a case says otherwise, and nothing of it is saved.
 //
 // It runs only with KILN_ENGINE_TESTS=1, and then fails, not skips, when the
@@ -1038,6 +1064,17 @@ echo "https://git.example/pull/$KILN_CARD"`
 		if got := gitIn(t, c.repo, "rev-parse", "refs/heads/kiln/card-1"); got != branch {
 			t.Errorf("the branch is at %s, and was at %s", got, branch)
 		}
+		// The spec run after the send-back to spec resumes the first spec
+		// run's session, and is told the last review, not the card.
+		_, session := sessionOf(t, c, 1)
+		if resumed, got := sessionOf(t, c, 8); resumed == nil || *resumed != (run.Resume{Run: c.runOf(1), Session: session}) ||
+			session == "" || got != session {
+			t.Errorf("run 8 resumes %+v with the session %q, want run 1's session %q", resumed, got, session)
+		}
+		if told := string(readFile(t, c.instructionOf(8))); !strings.HasPrefix(told, "# Write the spec for a card, resumed\n") ||
+			!strings.Contains(told, "\n## The last review\n") || strings.Contains(told, "## The card") {
+			t.Errorf("run 8 was told\n%s", told)
+		}
 	})
 
 	// The rule for a kill, in the later stages: a kill between a run's save and
@@ -1260,6 +1297,63 @@ echo "https://git.example/pull/$KILN_CARD"`
 	t.Run("a refused credential is renewed, and the run goes on", func(t *testing.T) {
 		t.Parallel()
 		testRefused(t, f, name)
+	})
+
+	// A spec of the real Claude Code sent back with a note: the next spec run
+	// resumes its session, which the scripted upstream sees on every request
+	// of the case, and writes the spec again with the resumed run's line.
+	t.Run("a spec run of the real Claude Code, sent back and resumed", func(t *testing.T) {
+		t.Parallel()
+		c := f.newCase(t, f.runImage)
+		f.card(t, c, "Write the spec. kiln-case-tick-resumed")
+		core, done := f.core(t, c, "")
+		f.waitState(t, c, finished, 1)
+		f.stop(t, core, done)
+		spec := resumedSpec
+		f.assertEndedAt(t, c, store.Finished, store.Approval, &spec)
+
+		s := f.open(t, c)
+		_, err := s.Decide(1, store.Again, "Name the file.")
+		s.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		core, done = f.core(t, c, "")
+		f.waitState(t, c, finished, 2)
+		f.stop(t, core, done)
+		f.assertRun(t, c, 2, model, "high", c.commit, store.Finished)
+
+		first, session := sessionOf(t, c, 1)
+		resumed, again := sessionOf(t, c, 2)
+		if first != nil || session == "" {
+			t.Errorf("run 1 resumes %+v with the session %q, want a fresh session", first, session)
+		}
+		if resumed == nil || *resumed != (run.Resume{Run: c.runOf(1), Session: session}) || again != session {
+			t.Errorf("run 2 resumes %+v with the session %q, want run 1's session %q", resumed, again, session)
+		}
+		requests := 0
+		for _, line := range strings.Split(must(t, "logs", f.upstream), "\n") {
+			var r struct{ Kind, Case, Session string }
+			if json.Unmarshal([]byte(line), &r) == nil && r.Kind == "request" && r.Case == "kiln-case-tick-resumed" {
+				requests++
+				if r.Session != session {
+					t.Errorf("a request of the case has the session %q, want %q", r.Session, session)
+				}
+			}
+		}
+		if requests < 4 {
+			t.Errorf("the upstream saw %d requests of the case, want 4 at least: two per run", requests)
+		}
+		s = f.open(t, c)
+		got, err := s.Spec(1)
+		s.Close()
+		if err != nil || got.Run != c.runOf(2) || got.Text != resumedSpec+resumedLine {
+			t.Errorf("the newest spec is %q from %s (%v), want %q from run 2", got.Text, got.Run, err, resumedSpec+resumedLine)
+		}
+		if told := string(readFile(t, c.instructionOf(2))); !strings.HasPrefix(told, "# Write the spec for a card, resumed\n") ||
+			!strings.Contains(told, "Name the file.") || strings.Contains(told, "## The card") {
+			t.Errorf("run 2 was told\n%s", told)
+		}
 	})
 
 	t.Run("one run of the real Claude Code", func(t *testing.T) {

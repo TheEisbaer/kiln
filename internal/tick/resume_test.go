@@ -388,3 +388,218 @@ func newFakeEngineWith(e *fakeEngine) *fakeEngine {
 	n.sessions, n.saves, n.reviews = cloned(e.sessions), cloned(e.saves), cloned(e.reviews)
 	return n
 }
+
+// newSpecResuming is a bench of the tests of resumed spec sessions: a card the
+// developer released, waiting for its first spec run, whose runs on the fake
+// have sessions, whose branch is there for its review, and whose exit is open.
+func newSpecResuming(t *testing.T) *resuming {
+	t.Helper()
+	p := newPublishing(t)
+	p.cfg.PublishCommand = ""
+	r := &resuming{publishing: p, e: newFakeEngine()}
+	p.with(t, func(s *store.Store) {
+		c, err := s.Create("A card whose spec comes back.")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Move(c.ID, waiting, store.CauseDeveloper); err != nil {
+			t.Fatal(err)
+		}
+		r.card = c.ID
+	})
+	p.save(t, r.card, "refs/heads/main", map[string]string{"NOTES.md": "# Notes\nA line.\n"}, r.id(1))
+	r.e.sessions[r.card] = true
+	r.e.saves[r.card] = true
+	r.e.open(r.card, "exit")
+	return r
+}
+
+// after is the reason of the entry right after the card's nth run's: the
+// rule's, after a failed run.
+func (r *resuming) after(t *testing.T, n int) string {
+	t.Helper()
+	var reason string
+	r.look(t, func(s *store.Store) {
+		h, err := s.History(r.card)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(h, func(e store.Entry) bool { return e.Run == r.id(n) })
+		if i < 0 || i+1 >= len(h) {
+			t.Fatalf("run %s has no entry after its own", r.id(n))
+		}
+		reason = h[i+1].Reason
+	})
+	return reason
+}
+
+// assertResumed asserts that the card's nth run resumed the session of its
+// earlier run, was told its stage's resumed instruction and the parts, and
+// that the core's line and its entry say so.
+func (r *resuming) assertResumed(t *testing.T, out string, stage store.Stage, n, earlier int, parts []string) {
+	t.Helper()
+	want := &run.Resume{Run: r.id(earlier), Session: fakeSession(r.id(earlier))}
+	if got := r.e.runInputs[r.id(n)].Resume; got == nil || *got != *want {
+		t.Errorf("run %s resumes %+v, want %+v", r.id(n), got, want)
+	}
+	told := r.told(t, n)
+	if h := toldParts(t, told, stages[stage].resumed); !slices.Equal(h, parts) {
+		t.Errorf("run %s was told the parts %q, want %q:\n%s", r.id(n), h, parts, told)
+	}
+	if line := fmt.Sprintf("card %d: %s run %s starts, resuming the session of run %s\n", r.card, stage, r.id(n), r.id(earlier)); !strings.Contains(out, line) {
+		t.Errorf("the core printed\n%s\nwant %q", out, line)
+	}
+	if e := r.entry(t, n); !strings.HasSuffix(e, resumedSuffix(r.id(earlier))) {
+		t.Errorf("the entry of run %s is %q", r.id(n), e)
+	}
+}
+
+// TestResumedSpecAfterApproval sends a spec back from approval with a note:
+// the next spec run resumes the first one's session, is told the resumed
+// instruction and the note alone, and the core's line and its entry say so.
+// The first spec run says nothing.
+func TestResumedSpecAfterApproval(t *testing.T) {
+	r := newSpecResuming(t)
+	first := r.until(t, finished)
+	r.decide(t, store.Again, "Name the file.")
+	out := r.until(t, finished)
+
+	r.assertResumed(t, out, store.Spec, 2, 1, []string{noteHeading})
+	told := r.told(t, 2)
+	if !strings.HasPrefix(told, "# Write the spec for a card, resumed\n") || !strings.Contains(told, "Name the file.") ||
+		strings.Contains(told, "## The card") {
+		t.Errorf("the resumed spec run was told\n%s", told)
+	}
+	if line := fmt.Sprintf("card %d: spec run %s starts\n", r.card, r.id(1)); !strings.Contains(first, line) {
+		t.Errorf("the core printed\n%s\nwant %q", first, line)
+	}
+	if e := r.entry(t, 1); strings.Contains(e, "resumed") || strings.Contains(e, "started fresh") {
+		t.Errorf("the first spec run's entry is %q", e)
+	}
+}
+
+// TestResumedSpecAfterToSpec sends a card whose reviews went back to spec with
+// a note: the spec run resumes the first spec run's session, past the
+// implement and review runs, and is told the last review and the note; with
+// the spec approved with a note, that note first.
+func TestResumedSpecAfterToSpec(t *testing.T) {
+	for _, c := range []struct {
+		name, approval string
+		parts          []string
+	}{
+		{"approved without a note", "", []string{"## The last review", noteHeading}},
+		{"approved with a note", "Keep it short.", []string{lastSpecNoteHeading, "## The last review", noteHeading}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newSpecResuming(t)
+			r.e.reviews[r.card] = []string{goesBack, goesBack, goesBack}
+			r.until(t, finished)
+			r.decide(t, store.Approve, c.approval)
+			r.until(t, reviewNeedsYou)
+			r.decide(t, store.ToSpec, "Split the card.")
+			out := r.until(t, finished)
+
+			n := 8 // spec 1, implement 2, 4, 6, review 3, 5, 7
+			r.assertResumed(t, out, store.Spec, n, 1, c.parts)
+			told := r.told(t, n)
+			if !strings.Contains(told, "Split the card.") || !strings.Contains(told, "A finding of "+r.id(7)) ||
+				!strings.Contains(told, c.approval) || strings.Contains(told, "## The last spec") {
+				t.Errorf("the resumed spec run was told\n%s", told)
+			}
+		})
+	}
+}
+
+// TestResumedSpecAfterFailure has the resumed spec run fail: the rule's retry
+// starts fresh with today's text, and its line and its entry say why.
+func TestResumedSpecAfterFailure(t *testing.T) {
+	r := newSpecResuming(t)
+	r.e.outcomes[r.card] = []string{"finish", "fail", "finish"}
+	r.until(t, finished)
+	r.decide(t, store.Again, "Name the file.")
+	out := r.until(t, finished)
+
+	if got := r.e.runInputs[r.id(2)].Resume; got == nil || got.Run != r.id(1) {
+		t.Errorf("the spec run after the send-back resumes %+v", got)
+	}
+	if in := r.e.runInputs[r.id(3)]; in.Resume != nil {
+		t.Errorf("the retry resumes %+v, want it fresh", *in.Resume)
+	}
+	if told := r.told(t, 3); !strings.HasPrefix(told, instructions.Spec+"## The card\n") || !strings.Contains(told, "Name the file.") {
+		t.Errorf("the retry was told\n%s\nwant today's text", told)
+	}
+	why := "the newest spec run " + r.id(2) + " did not finish"
+	if line := fmt.Sprintf("card %d: spec run %s starts fresh: %s\n", r.card, r.id(3), why); !strings.Contains(out, line) {
+		t.Errorf("the core printed\n%s\nwant %q", out, line)
+	}
+	if e := r.entry(t, 3); !strings.HasSuffix(e, "; started fresh: "+why) {
+		t.Errorf("the retry's entry is %q", e)
+	}
+}
+
+// TestResumedBeforeInit has a resumed run end before system/init, as on a
+// session Claude Code cannot read: the rule starts the next run fresh as a
+// first run, with its own retry, and a spec run is still told the developer's
+// note. It holds for spec and for implement.
+func TestResumedBeforeInit(t *testing.T) {
+	couldNot := func(r *resuming, earlier int) string {
+		return "; the session of run " + r.id(earlier) + " could not be resumed"
+	}
+	t.Run("spec", func(t *testing.T) {
+		r := newSpecResuming(t)
+		r.e.outcomes[r.card] = []string{"finish", "noinit", "fail", "finish"}
+		r.until(t, finished)
+		r.decide(t, store.Again, "Name the file.")
+		out := r.until(t, finished)
+
+		if got := r.e.runInputs[r.id(2)].Resume; got == nil || got.Run != r.id(1) {
+			t.Errorf("the spec run after the send-back resumes %+v", got)
+		}
+		if e := r.entry(t, 2); !strings.HasSuffix(e, couldNot(r, 1)) {
+			t.Errorf("the entry of the resume that could not start is %q", e)
+		}
+		if e := r.after(t, 2); !strings.HasPrefix(e, store.FreshPrefix) {
+			t.Errorf("the rule's entry after it is %q", e)
+		}
+		why := "the newest spec run " + r.id(2) + " did not finish"
+		if line := fmt.Sprintf("card %d: spec run %s starts fresh: %s\n", r.card, r.id(3), why); !strings.Contains(out, line) {
+			t.Errorf("the core printed\n%s\nwant %q", out, line)
+		}
+		for _, n := range []int{3, 4} {
+			if in := r.e.runInputs[r.id(n)]; in.Resume != nil {
+				t.Errorf("run %s resumes %+v, want it fresh", r.id(n), *in.Resume)
+			}
+			if told := r.told(t, n); !strings.HasPrefix(told, instructions.Spec+"## The card\n") ||
+				!strings.Contains(told, noteHeading+"\n\n"+noteIntro+"\n\nName the file.") {
+				t.Errorf("run %s was told\n%s\nwant today's text with the developer's note", r.id(n), told)
+			}
+		}
+		if e := r.after(t, 3); !strings.HasPrefix(e, store.RetryPrefix) {
+			t.Errorf("the rule's entry after the fresh run is %q, want the retry's", e)
+		}
+	})
+	t.Run("implement", func(t *testing.T) {
+		r := newResuming(t)
+		r.e.reviews[r.card] = []string{goesBack, passes}
+		// implement 2, review 3, implement 4, 5, 6, review 7
+		r.e.outcomes[r.card] = []string{"finish", "finish", "noinit", "fail", "finish", "finish"}
+		out := r.until(t, reviewPassed)
+
+		if got := r.e.runInputs[r.id(4)].Resume; got == nil || got.Run != r.id(2) {
+			t.Errorf("the implement run after the send-back resumes %+v", got)
+		}
+		if e := r.entry(t, 4); !strings.HasSuffix(e, couldNot(r, 2)) {
+			t.Errorf("the entry of the resume that could not start is %q", e)
+		}
+		if e := r.after(t, 4); !strings.HasPrefix(e, store.FreshPrefix) {
+			t.Errorf("the rule's entry after it is %q", e)
+		}
+		r.assertFresh(t, out, 5, "the newest implement run "+r.id(4)+" did not finish")
+		if e := r.after(t, 5); !strings.HasPrefix(e, store.RetryPrefix) {
+			t.Errorf("the rule's entry after the fresh run is %q, want the retry's", e)
+		}
+		if in := r.e.runInputs[r.id(6)]; in.Resume != nil {
+			t.Errorf("the retry resumes %+v, want it fresh", *in.Resume)
+		}
+	})
+}

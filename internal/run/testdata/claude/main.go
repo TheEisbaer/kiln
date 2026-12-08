@@ -13,7 +13,15 @@
 // another (ADR 0040). The case kiln-case-install, of check's fresh-install
 // test, tells the stage by the heading of the instruction in the request, and
 // answers one Bash call that writes the stage's documents, and for implement
-// a line in NOTES.md, and then "Done.". Its data follows the Claude Code
+// a line in NOTES.md, and then "Done.". The case kiln-case-tick-resumed, of
+// the tick test's resumed spec, looks at the last message of role user alone,
+// so that it works on a resumed session: it answers "Done." when that message
+// holds a tool result, and else a Write of /kiln/out/spec.md, with the line
+// "Resumed." added when that message is the resumed spec instruction. It reads
+// the last message of role user, not the last message, because 2.1.332 puts
+// messages of role system after the turn; and each Write has an ID of its own,
+// because a resumed session treats a tool use whose ID its transcript already
+// holds as interrupted (tried with 2.1.332 on 2026-12-08). Its data follows the Claude Code
 // version pinned in images/run/Dockerfile; the card that changes the pin
 // updates it.
 //
@@ -59,6 +67,7 @@ type request struct {
 		Effort string `json:"effort"`
 	} `json:"output_config"`
 	Messages []struct {
+		Role    string          `json:"role"`
 		Content json.RawMessage `json:"content"`
 	} `json:"messages"`
 }
@@ -169,6 +178,16 @@ func main() {
 	})))
 }
 
+// lastUser is the content of a request's last message of role user.
+func lastUser(req request) (json.RawMessage, bool) {
+	for i := len(req.Messages) - 1; i >= 0; i-- {
+		if req.Messages[i].Role == "user" {
+			return req.Messages[i].Content, true
+		}
+	}
+	return nil, false
+}
+
 // toolResults counts the tool results a request carries.
 func toolResults(req request) int {
 	n := 0
@@ -199,6 +218,12 @@ const (
 	// The spec of the case kiln-case-tick-spec, which the tick test expects in
 	// the store.
 	specText = "# Spec of the scripted run\n\n## 1. What will be built\n\nNothing; kiln-case-tick-spec.\n"
+	// The spec of the case kiln-case-tick-resumed, and the line its resumed
+	// run adds, which the tick test expects in the store.
+	resumedCase    = "kiln-case-tick-resumed"
+	resumedSpec    = "# Spec of the resumed run\n\n## 1. What will be built\n\nNothing; kiln-case-tick-resumed.\n"
+	resumedLine    = "Resumed.\n"
+	resumedHeading = "# Write the spec for a card, resumed"
 )
 
 // installCase is the case of check's fresh-install test (check/install_test.go).
@@ -274,6 +299,19 @@ func script(req request, body, caseName string, results int) (map[string]any, st
 		default:
 			return done, "end_turn", "done"
 		}
+	}
+	if caseName == resumedCase {
+		last, ok := lastUser(req)
+		if ok && strings.Contains(string(last), `"tool_result"`) {
+			return done, "end_turn", "done"
+		}
+		spec := resumedSpec
+		if ok && strings.Contains(string(last), resumedHeading) {
+			spec += resumedLine
+		}
+		input, _ := json.Marshal(map[string]string{"file_path": "/kiln/out/spec.md", "content": spec})
+		id := fmt.Sprintf("toolu_kiln_write_%d", len(req.Messages))
+		return map[string]any{"type": "tool_use", "id": id, "name": "Write", "input": json.RawMessage(input)}, "tool_use", "write"
 	}
 	if caseName == installCase {
 		command := installCommands[installStage(body)]
