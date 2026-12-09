@@ -356,7 +356,7 @@ echo "the proxy is stopped"
 - "Paused", saying that the upstream refused the credential: the key is wrong or expired. Put the right one in, as in step 5.
 - A fetch that asks for a password, or an origin over ssh, which the Azure DevOps commands refuse: set up Git Credential Manager and the https address, as in step 4.
 - The copy's `HEAD` is not `main`: Kiln works only on `main`. Step 4's check says so.
-- The card waits in review for a work item number: give it one on the card's page, and it is published.
+- The card waits in review for a work item number: give it one when you publish the card: "Publish" asks for it, and it is published.
 - The card needs you with an error of `az`: `az` is not signed in, or has no `azure-devops` extension. Do step 7 again.
 - The card needs you because gitleaks found something: nothing was pushed. Read the finding on the card's page; send the card back with a note, or drop it.
 - `kiln-up: the source … is at …, and main of Kiln's repo is at …`: the checkout is behind `main` (or on another branch, or at a commit the copy lacks). Run `git -C ~/kiln/source switch main && git -C ~/kiln/source pull --ff-only`, then start again. `KILN_OFF_MAIN=1` builds it anyway, with the cost the script's header names.

@@ -8,8 +8,18 @@
 // as it opens, on the Inbox, with the window grown to the content's height
 // so that the whole Inbox is in it; then it clicks the sidebar's item Board and
 // writes <…>-board.png, the whole page with the board; and only then, for a
-// fixture with a card, <…>-card.png, the window with the card's page open
-// over the board. A shot fails on an uncaught error of the page, a console error, a
+// fixture with a card, <…>-card.png, the window with the card's inspector
+// open beside the board or over it. Then it clicks the inspector's first
+// move that opens a sheet and writes <…>-card-sheet.png, presses Escape,
+// clicks the move that opens an alert (Drop) and writes <…>-card-alert.png,
+// clicks the alert's Cancel, and presses Escape again. The card fails when
+// the inspector overlaps the content at 1440, or does not at a narrower
+// width; when the card, a sheet or an alert has more than one filled accent
+// button; when Escape on the sheet closes more than the sheet, or Cancel more
+// than the alert; and when the last Escape leaves the inspector open or the
+// hash set. The fixture server answers a POST with 403, so a Cancel or an
+// Escape that sends a request fails too. Before each shot it waits for the
+// page's animations to end. A shot fails on an uncaught error of the page, a console error, a
 // failed request, an answer of 400 or more, the page's banner "offline"
 // shown, and a wait over 30 seconds. After each shot it also measures the
 // rules of docs/ui-standard.md that a browser can judge (measure() below). A
@@ -113,11 +123,47 @@ function report(shots, began) {
   return shots + " screenshots in " + seconds + " s";
 }
 
-// frames waits for the fonts and two animation frames, so that what the
-// page drew is on the screen.
+// frames waits for the fonts, two animation frames and every animation of
+// the document that ends, so that what the page drew is on the screen: the
+// shots run with reduced motion, under which the inspector, sheets and
+// alerts cross-fade.
 function frames(page, what) {
   return within(page.evaluate(() => document.fonts.ready.then(() =>
-    new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))), what);
+    new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    .then(() => Promise.all(document.getAnimations()
+      .filter((a) => !a.effect || a.effect.getComputedTiming().endTime !== Infinity)
+      .map((a) => a.finished.catch(() => {}))))), what);
+}
+
+// cardChecks says what the card's inspector breaks of what a browser can
+// judge beyond measure(): where it lies, beside the content in a window of
+// 1440 px and over it in a narrower one (rule 19), and that it has one filled
+// accent button at most (rule 4).
+async function cardChecks(page, width, say) {
+  const r = await page.evaluate(() => {
+    const a = document.getElementById("inspector").getBoundingClientRect();
+    const c = document.getElementById("content").getBoundingClientRect();
+    return { over: c.right > a.left + 1 && a.width > 0, primary: document.querySelectorAll("#inspector .cv-acts button.primary").length };
+  });
+  if (width >= 1100 && r.over) say("the inspector lies over the content at " + width);
+  if (width < 1100 && !r.over) say("the inspector pushes the content aside at " + width);
+  if (r.primary > 1) say("the card has more than one accent button: " + r.primary);
+}
+
+// dialogState is what is open: the sheets and alerts, the filled accent
+// buttons in the open one, the inspector and the page's hash.
+function dialogState(page) {
+  return page.evaluate(() => {
+    const open = [...document.querySelectorAll("dialog[open]")];
+    return {
+      open: open.length,
+      sheets: open.filter((d) => d.matches(".sheet:not(.alert)")).length,
+      alerts: open.filter((d) => d.matches(".sheet.alert")).length,
+      primary: open.reduce((n, d) => n + d.querySelectorAll("button.primary").length, 0),
+      inspector: document.getElementById("inspector").classList.contains("open"),
+      hash: location.hash,
+    };
+  });
 }
 
 // answerOf is the page's next answer of the path. A wait that is never
@@ -441,6 +487,64 @@ async function main() {
                 shots++;
                 console.log("shot " + base + "-card.png");
                 await measured(page, label);
+                await cardChecks(page, width, say);
+
+                // The first move that opens a sheet, closed by Escape: the
+                // sheet closes alone, and the inspector stays.
+                const sheetLabel = label + " sheet";
+                const sheetMove = await page.$('#inspector .cv-acts [data-opens="sheet"]');
+                let inspectorOpen = true;
+                if (!sheetMove) say("the card has no move that opens a sheet");
+                else {
+                  await within(sheetMove.click({ timeout: WAIT }), sheetLabel + ": the click on the move");
+                  await frames(page, sheetLabel + ": the sheet drawn");
+                  let st = await dialogState(page);
+                  if (st.sheets !== 1 || st.open !== 1) say("the move opens " + st.sheets + " sheets and " + st.open + " dialogs, not one sheet");
+                  if (st.primary > 1) say("the sheet has more than one accent button: " + st.primary);
+                  await page.screenshot({ path: path.join(dir, base + "-card-sheet.png"), timeout: WAIT });
+                  shots++;
+                  console.log("shot " + base + "-card-sheet.png");
+                  await measured(page, sheetLabel);
+                  await page.keyboard.press("Escape");
+                  await frames(page, sheetLabel + ": the sheet closed");
+                  st = await dialogState(page);
+                  if (st.open) say("a dialog is still open after Escape on the sheet");
+                  if (!st.inspector) say("the inspector is closed after Escape on the sheet");
+                  inspectorOpen = st.inspector;
+                }
+
+                // Drop's alert, closed by Cancel; with the inspector closed
+                // already, the steps after are not tried.
+                const alertLabel = label + " alert";
+                const alertMove = inspectorOpen && await page.$('#inspector .cv-acts [data-opens="alert"]');
+                if (!inspectorOpen) { /* said above */ }
+                else if (!alertMove) say("the card has no move that opens an alert");
+                else {
+                  await within(alertMove.click({ timeout: WAIT }), alertLabel + ": the click on the move");
+                  await frames(page, alertLabel + ": the alert drawn");
+                  let st = await dialogState(page);
+                  if (st.alerts !== 1 || st.open !== 1) say("the move opens " + st.alerts + " alerts and " + st.open + " dialogs, not one alert");
+                  if (st.primary > 1) say("the alert has more than one accent button: " + st.primary);
+                  await page.screenshot({ path: path.join(dir, base + "-card-alert.png"), timeout: WAIT });
+                  shots++;
+                  console.log("shot " + base + "-card-alert.png");
+                  await measured(page, alertLabel);
+                  await within(page.click("dialog.alert[open] [data-cancel]", { timeout: WAIT }), alertLabel + ": the click on Cancel");
+                  await frames(page, alertLabel + ": the alert closed");
+                  st = await dialogState(page);
+                  if (st.open) say("a dialog is still open after Cancel on the alert");
+                  if (!st.inspector) say("the inspector is closed after Cancel on the alert");
+                }
+
+                // With no dialog open, Escape closes the inspector and clears
+                // the hash.
+                if (inspectorOpen) {
+                  await page.keyboard.press("Escape");
+                  await frames(page, label + ": the inspector closed");
+                  const st = await dialogState(page);
+                  if (st.inspector) say("the inspector is still open after Escape with no dialog open");
+                  if (st.hash) say("the hash is " + st.hash + " after the inspector closed");
+                }
               }
             } catch (e) {
               say(e.message);

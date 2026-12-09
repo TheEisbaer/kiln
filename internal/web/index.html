@@ -437,27 +437,6 @@ button:disabled { opacity: .55; cursor: default; }
 .tile .t-foot .docs { margin-left: auto; }
 .tile .t-foot .ico { width: 12px; height: 12px; }
 .round, .cost { flex: none; font-size: 11px; color: var(--muted); white-space: nowrap; }
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  font-weight: 550;
-  padding: 2px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  color: var(--text-2);
-  background: var(--surface);
-  white-space: nowrap;
-}
-.badge.approval { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: var(--accent-soft); }
-.badge.needs { color: var(--amber-ink); border-color: var(--amber-line); background: var(--amber-soft); }
-.badge.live { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: var(--accent-soft); }
-.badge.ready { color: var(--dot-review); }
-.badge.merged { color: var(--dot-done); border-color: color-mix(in srgb, var(--dot-done) 40%, transparent); }
-.badge.done { color: var(--dot-done); }
-.badge.idle { color: var(--muted); }
-.badge.dropped { color: var(--muted); border-style: dashed; background: transparent; }
 .pulse { position: relative; width: 8px; height: 8px; flex: none; }
 .pulse::before, .pulse::after {
   content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--accent);
@@ -466,83 +445,101 @@ button:disabled { opacity: .55; cursor: default; }
 @keyframes ripple { from { transform: scale(1); opacity: .7; } to { transform: scale(2.8); opacity: 0; } }
 .elapsed { font-variant-numeric: tabular-nums; }
 
-/* The card's page */
-.scrim {
-  position: fixed; inset: 0; background: rgba(5, 6, 8, 0.45);
-  opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 9;
+/* The card: an inspector at the right, below the toolbar (rule 19). In a
+   window 1,100 px wide or more the content keeps room for it; under that it
+   lies over the content, solid, as it is content. It scrolls down by itself,
+   never sideways (rules 11 and 18). Closed it is hidden, inert and moved out. */
+:root { --inspector-wide: max(var(--inspector-w), min(720px, calc(100vw - var(--sidebar-w) - 200px))); }
+.inspector {
+  position: fixed; z-index: 8; top: var(--toolbar-h); right: 0; bottom: 0; width: var(--inspector-w);
+  background: var(--elevated); box-shadow: var(--shadow-float);
+  overflow-y: auto; scrollbar-gutter: stable;
+  transform: translateX(100%); visibility: hidden;
 }
-@media (prefers-color-scheme: light) { .scrim { background: rgba(40, 30, 20, 0.18); } }
-.scrim.on { opacity: 1; pointer-events: auto; }
-.panel {
-  position: fixed; top: var(--toolbar-h); right: 0; bottom: 0;
-  width: min(780px, calc(100vw - var(--sidebar-w)));
-  background: var(--bg);
-  border-left: 1px solid var(--line);
-  box-shadow: var(--panel-shadow);
-  transform: translateX(102%);
-  transition: transform .26s cubic-bezier(.2, .8, .2, 1);
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
+.inspector.open { transform: none; visibility: visible; }
+.inspector.wide { width: var(--inspector-wide); }
+@media (min-width: 1100px) {
+  .inspector { background: var(--content); box-shadow: none; border-left: .5px solid var(--separator); }
+  .content.narrow { right: var(--inspector-w); }
+  .content.narrow.wide { right: var(--inspector-wide); }
 }
-.panel.on { transform: none; }
-.panel .bar {
-  display: flex; align-items: center; gap: 12px;
-  padding: 14px 24px; border-bottom: 1px solid var(--line-soft);
+.card-view { padding: 18px 20px 30px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.card-view > * { min-width: 0; }
+.card-view > :empty { display: none; }
+.cv-top { display: flex; align-items: center; gap: 8px; font-size: var(--fs-12); color: var(--label-2); white-space: nowrap; }
+.cv-top > * { flex: none; }
+.cv-top > .repo { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cv-top .id { font-variant-numeric: tabular-nums; }
+.cv-top .tools { margin-left: auto; display: flex; gap: 2px; }
+.cv-top .tb-btn { height: 26px; min-width: 26px; padding: 0 4px; }
+.cv-top .tb-btn .ico { width: 16px; height: 16px; }
+.tb-btn[aria-pressed="true"] { background: var(--fill-2); color: var(--label); }
+.chip.stage { gap: 5px; font-weight: 500; }
+.chip.stage .dot { width: 7px; height: 7px; }
+.chip.stage.backlog { color: var(--stage-backlog); }
+.chip.stage.spec { color: var(--stage-spec); }
+.chip.stage.implement { color: var(--stage-implement); }
+.chip.stage.review { color: var(--stage-review); }
+.chip.stage.done { color: var(--stage-done); }
+.cv-title { font-size: var(--fs-17); font-weight: 600; line-height: 1.3; margin: 0; overflow-wrap: anywhere; }
+.cv-state { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--radius-group); background: var(--content-2); }
+.cv-state.hot { background: color-mix(in srgb, var(--accent) 12%, var(--content)); }
+.cv-state.warn { background: color-mix(in srgb, var(--orange) 13%, var(--content)); }
+.cv-state > .ico { width: 18px; height: 18px; color: var(--label-2); }
+.cv-state.hot > .ico { color: var(--accent); }
+.cv-state.run > .ico { color: var(--blue); }
+.cv-state.warn > .ico { color: var(--orange); }
+.cv-state > div { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.cv-state .st-line { line-height: 18px; }
+.cv-state .st-line .sec { color: var(--label-2); font-size: var(--fs-12); }
+.cv-state .st-why { font-size: var(--fs-12); color: var(--label-2); overflow-wrap: anywhere; }
+.cv-state .st-why b { color: var(--label); font-weight: 600; }
+.cv-state .st-why a { color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
+.cv-state .st-why a:hover { text-decoration: underline; }
+.cv-state .fact { color: var(--label-2); }
+.cv-state .said + .facts { margin-left: 8px; }
+/* The moves: one filled accent button at most, the others gray, Drop gray
+   with red text and last (rule 4). A button's icon and label sit on one top. */
+.cv-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cv-acts .note, .cv-acts .err { font-size: var(--fs-12); color: var(--label-2); }
+.cv-acts .err { flex: 1 0 100%; color: var(--amber-ink); }
+.btn {
+  display: inline-flex; align-items: flex-start; gap: 6px; padding: 5px 13px; border: 0; border-radius: var(--radius-control);
+  background: var(--fill-2); color: var(--label); font-size: var(--text-size); line-height: normal; white-space: nowrap; cursor: default;
 }
-.panel .bar .id { font-family: var(--mono); color: var(--muted); font-size: 13px; }
-.panel .bar .state { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
-.panel .bar .close { margin-left: auto; padding: 4px 10px; font-size: 18px; line-height: 1; border-color: transparent; background: transparent; color: var(--muted); }
-.panel .bar .close:hover { color: var(--text); background: var(--surface); }
-.panel .body { overflow-y: auto; scrollbar-gutter: stable; padding: 22px 28px 60px; flex: 1; }
-.panel h1 { font-size: 21px; line-height: 1.3; margin: 0 0 14px; font-weight: 650; overflow-wrap: anywhere; }
-.panel .order { margin: -8px 0 14px; font-size: 12.5px; color: var(--muted); }
-.reason {
-  border-radius: 10px; padding: 10px 14px; margin: 0 0 16px;
-  background: var(--surface); border: 1px solid var(--line-soft); color: var(--text-2); font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.reason.needs { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber-ink); }
-.reason b { font-weight: 600; }
+.btn .b-in { display: contents; }
+.btn .ico { width: 15px; height: 15px; }
+.btn:hover { background: color-mix(in srgb, var(--fill-2), var(--label) 6%); }
+.btn.primary { background: var(--accent); color: var(--accent-text); font-weight: 500; }
+.btn.primary:hover { background: var(--accent); filter: brightness(1.08); }
+.btn.danger { color: var(--red); }
+.inspector .order { font-size: var(--fs-12); color: var(--label-2); overflow-wrap: anywhere; }
+.inspector .order a, .inspector .timeline a { color: var(--accent); text-decoration: none; }
+/* The cost wraps between its parts, each unbroken */
+.inspector #p-cost { white-space: normal; }
+.inspector .section { margin-top: 0; }
+.inspector .timeline .run { overflow-wrap: anywhere; }
+/* A document's table fits the pane: it takes its width, and its cells wrap */
+.inspector .doc table { width: 100%; font-size: var(--fs-12); }
+.inspector .doc th, .inspector .doc td { padding: 4px 6px; }
+/* A link that leaves Kiln ends in "↗", joined to its last character (rule 13) */
+.nowrap { white-space: nowrap; }
 .facts { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; vertical-align: baseline; }
 .said + .facts { margin-left: 10px; }
 .fact { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fact.mono { font-size: 11px; }
 .fact.failed { color: var(--amber-ink); }
-.reason .fact { color: var(--muted); }
-.reason.needs .fact { color: var(--amber-ink); opacity: .8; }
-.moves { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 20px; }
-.moves .note { font-size: 12.5px; color: var(--muted); align-self: center; }
-.moves .err { font-size: 12.5px; color: var(--amber-ink); align-self: center; }
-.moves .approve-note { flex: 0 0 100%; }
-.moves .approve-note label { display: block; font-size: 12.5px; font-weight: 600; margin: 0 0 4px; }
-.moves .approve-note textarea { width: 100%; box-sizing: border-box; }
-.moves .approve-note input, .moves .work-item input { width: 8em; box-sizing: border-box; }
-.moves .work-item { flex: 0 0 100%; }
-.moves .work-item label { display: block; font-size: 12.5px; font-weight: 600; margin: 8px 0 4px; }
-.moves .work-item .hint { font-size: 12px; color: var(--faint); margin: 4px 0 0; }
-.moves .approve-note .hint { font-size: 12px; color: var(--faint); margin: 4px 0 0; }
-.moves .drop {
-  margin-left: auto; align-self: center; padding: 4px 10px; font-size: 12.5px;
-  color: var(--muted); background: transparent; border-color: transparent;
-}
-.moves .drop:hover { color: var(--del); background: var(--del-soft); border-color: transparent; }
-.moves .quiet { color: var(--muted); background: transparent; border-color: transparent; }
-.moves .quiet:hover { color: var(--text); background: var(--surface); border-color: var(--line); }
-.reason.pull { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
-.reason.pull a { color: var(--accent); font-family: var(--mono); font-size: 12.5px; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; overflow-wrap: anywhere; }
-.reason.pull .fact { font-size: 12px; }
 .workflows { background: var(--amber-soft); border: 1px solid var(--amber-line); color: var(--amber-ink); border-radius: 10px; padding: 10px 14px; font-size: 13px; margin: 0 0 12px; }
-.workflows code, dialog .names code { font-family: var(--mono); font-size: 12.5px; }
-.workflows ul, dialog .names { margin: 6px 0 0; padding-left: 1.3em; }
-dialog .names { margin: 0 0 14px; color: var(--text); font-size: 13px; }
+.workflows code { font-family: var(--mono); font-size: 12.5px; }
+.workflows ul { margin: 6px 0 0; padding-left: 1.3em; }
 .yournote {
   border-radius: 10px; padding: 10px 14px; margin: 0 0 16px;
   background: var(--surface); border: 1px solid var(--line-soft); border-left: 3px solid var(--accent);
 }
 .yournote .label { font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
 .words { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: 13.5px; }
-.reason .words { margin-top: 6px; color: var(--text-2); }
+.st-why .words { margin-top: 4px; color: var(--label); font-size: var(--fs-12); }
+#p-note .yournote { margin: 0; }
 .section { margin-top: 26px; }
 .section > h2 {
   font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
@@ -645,54 +642,88 @@ pre.output {
 .timeline .reached .fact:not(:last-child)::after { content: "\00a0·"; color: var(--faint); }
 .timeline .words { font-size: 12.5px; color: var(--text-2); margin-top: 4px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line)); }
 
-/* The dialog */
-dialog {
-  border: 1px solid var(--line); border-radius: 14px; padding: 0;
-  background: var(--bg); color: var(--text); width: min(620px, calc(100vw - 32px));
-  box-shadow: 0 30px 80px rgba(0,0,0,.45);
+/* Sheets and alerts: modal dialogs on glass that stays at least 80% opaque,
+   as they carry content (rule 3); solid with reduced transparency. A sheet
+   asks for words, an alert only for a yes; each has Cancel (rule 10). */
+dialog.sheet {
+  --bg-rgb: var(--toolbar-bg);
+  border: 0; padding: 0; color: var(--label);
+  width: min(680px, calc(100vw - 48px)); max-width: none; max-height: calc(100vh - 80px);
+  overflow-y: auto; scrollbar-gutter: stable; border-radius: 22px; box-shadow: var(--shadow-float);
 }
-dialog::backdrop { background: rgba(5, 6, 8, 0.55); }
-@media (prefers-color-scheme: light) { dialog::backdrop { background: rgba(40, 30, 20, 0.25); } }
-dialog .in { padding: 20px 22px 18px; }
-dialog h2 { margin: 0 0 4px; font-size: 17px; }
-dialog p { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
-dialog textarea {
-  width: 100%; min-height: 200px; resize: vertical;
-  background: var(--surface); color: var(--text);
-  border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
-  font: 14px/1.5 var(--sans);
+@media (prefers-reduced-transparency: reduce) { .sheet.glass { background: rgb(var(--bg-rgb)); } }
+dialog.sheet::backdrop { background: rgba(0,0,0,.28); }
+.form { padding: 20px 22px 18px; display: grid; gap: 14px; }
+.form h2 { margin: 0; font-size: var(--fs-15); font-weight: 700; overflow-wrap: anywhere; }
+.form p { margin: 0; color: var(--label-2); font-size: var(--fs-12); }
+.form .ctx { background: var(--fill); border-radius: 10px; padding: 8px 12px; font-size: var(--fs-12); color: var(--label-2); overflow-wrap: anywhere; }
+.form .ctx b { color: var(--label); font-weight: 600; }
+.form .ctx code { font-family: var(--mono); font-size: var(--fs-11); }
+.form .ctx ul { margin: 4px 0 0; padding-left: 18px; }
+.form > label { font-size: var(--fs-12); color: var(--label-2); margin-bottom: -8px; }
+.form textarea {
+  width: 100%; min-height: 150px; resize: vertical; border-radius: 10px; padding: 10px 12px; border: 0;
+  background: var(--fill); color: var(--label); outline: none; font: inherit; line-height: 1.45;
 }
-dialog .need { margin: 8px 0 0; font-size: 12.5px; color: var(--amber-ink); }
-dialog input[type=text] {
-  width: 100%; background: var(--surface); color: var(--text);
-  border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px;
-  font: 14px/1.5 var(--sans);
+.form textarea.short { min-height: 90px; }
+.form textarea:focus, .form input:focus, .form select:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+.form .need { font-size: var(--fs-11); color: var(--red); margin-top: -8px; }
+.fgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 14px; }
+.fgrid > div { display: grid; gap: 4px; min-width: 0; }
+.fgrid label { font-size: var(--fs-11); color: var(--label-2); }
+.fgrid input, .fgrid select, .alert-in input {
+  width: 100%; height: 28px; border-radius: 7px; border: 0; background: var(--fill); padding: 0 9px; outline: none;
+  color: var(--label); font: inherit;
 }
-dialog .after { margin-top: 12px; }
-dialog .after input + label, dialog .after #d-repo-row + label { margin-top: 10px; }
-dialog select {
-  width: 100%; background: var(--surface); color: var(--text);
-  border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px;
-  font: 14px/1.5 var(--sans);
-}
-dialog .act { display: flex; gap: 10px; justify-content: flex-end; align-items: center; margin-top: 14px; }
-dialog .act .hint { margin-right: auto; font-size: 12px; color: var(--faint); }
-dialog .act .err { margin-right: auto; font-size: 12.5px; color: var(--amber-ink); }
-dialog.small { width: min(520px, calc(100vw - 32px)); }
-dialog.small textarea { min-height: 130px; }
-dialog label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-2); margin: 0 0 6px; }
-button.danger { background: var(--del); border-color: var(--del); color: var(--bg); font-weight: 600; }
-button.danger:hover { filter: brightness(1.06); background: var(--del); border-color: var(--del); }
-kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+.fgrid .hint { font-size: var(--fs-11); color: var(--label-3); }
+.form .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; }
+.form .acts .hint { margin-right: auto; font-size: var(--fs-11); color: var(--label-3); }
+.form .acts .err, .alert-in .err { margin-right: auto; font-size: var(--fs-12); color: var(--amber-ink); overflow-wrap: anywhere; }
+/* Shortcuts as macOS menus show them: plain glyphs, no key caps (rule 12) */
+kbd { font: inherit; font-size: var(--fs-12); letter-spacing: .08em; color: var(--label-2); }
+/* Alerts: centred, with the app's icon on top */
+dialog.sheet.alert { width: 300px; text-align: center; border-radius: 26px; }
+.alert-in { padding: 22px 18px 16px; display: grid; gap: 10px; justify-items: center; }
+.alert-in > * { max-width: 100%; }
+.alert-in .app-ico { width: 64px; height: 64px; }
+.alert-in h2 { font-size: var(--text-size); font-weight: 700; margin: 0; overflow-wrap: anywhere; }
+.alert-in p { font-size: var(--fs-11); color: var(--label-2); margin: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.alert-in ul { margin: 0; padding: 0; list-style: none; font: var(--fs-11) var(--mono); color: var(--label-2); overflow-wrap: anywhere; }
+.alert-in label { justify-self: stretch; display: grid; gap: 4px; text-align: left; font-size: var(--fs-11); color: var(--label-2); }
+.alert-in .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: 4px; }
+.alert-in .btn { width: 100%; justify-content: center; }
+.alert-in .err { margin: 0; }
 
 @media (max-width: 900px) {
   .banners { padding: 14px 16px 0; }
   #measures { padding: 4px 16px 0; }
   .board { padding: 14px 16px 24px; }
-  .panel .body { padding: 18px 18px 48px; }
+}
+
+/* Motion (rule 6): only the inspector, sheets and alerts move, with the
+   spring; the content beside the inspector follows it. Sheets and alerts
+   move in and close at once: Safari cannot keep a closing dialog in the top
+   layer. With reduced motion they cross-fade and nothing moves. */
+@media (prefers-reduced-motion: no-preference) {
+  .inspector { transition: transform var(--spring-duration) var(--spring), visibility var(--spring-duration); }
+  .content { transition: right var(--spring-duration) var(--spring); }
+  dialog.sheet { transition: transform var(--spring-duration) var(--spring), opacity .2s ease; }
+  @starting-style {
+    dialog.sheet[open] { transform: translateY(4%) scale(.96); opacity: 0; }
+  }
+}
+dialog.sheet::backdrop { transition: opacity .2s ease; }
+@starting-style {
+  dialog.sheet[open]::backdrop { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  *:not(.inspector, dialog.sheet), *::before, *::after { animation: none !important; transition: none !important; }
+  .inspector { transform: none; opacity: 0; transition: opacity .2s ease, visibility .2s; }
+  .inspector.open { opacity: 1; }
+  dialog.sheet { transition: opacity .2s ease; }
+  @starting-style {
+    dialog.sheet[open] { opacity: 0; }
+  }
 }
 </style>
 </head>
@@ -733,20 +764,24 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); 
 <div id="board" class="board"></div>
 </section>
 </main>
-<div id="scrim" class="scrim"></div>
-<aside id="panel" class="panel" aria-label="Card" aria-hidden="true">
-  <div class="bar">
-    <span class="id" id="p-id"></span>
-    <span class="state" id="p-state"></span>
-    <button class="close" id="p-close" type="button" aria-label="Close">&times;</button>
-  </div>
-  <div class="body" id="p-body">
-    <h1 id="p-title"></h1>
+<aside id="inspector" class="inspector" aria-label="Card" aria-hidden="true" inert>
+  <div class="card-view" id="p-body">
+    <div class="cv-top">
+      <span class="chip stage" id="p-stage"></span>
+      <span class="id" id="p-id"></span>
+      <span class="repo" id="p-repo" dir="auto" hidden></span>
+      <span class="tools">
+        <a class="tb-btn" id="p-pr" target="_blank" rel="noopener noreferrer" title="Open the pull request on the Git host ↗" aria-label="Open the pull request on the Git host" hidden></a>
+        <button class="tb-btn" id="p-wide" type="button" aria-pressed="false" hidden></button>
+        <button class="tb-btn" id="p-close" type="button" title="Close (Esc)" aria-label="Close"></button>
+      </span>
+    </div>
+    <h1 class="cv-title" id="p-title" dir="auto"></h1>
+    <div class="cv-state" id="p-state"></div>
+    <div class="cv-acts" id="p-moves"></div>
     <div class="order" id="p-order"></div>
     <div class="cost" id="p-cost"></div>
     <div class="cost" id="p-interventions"></div>
-    <div id="p-reason"></div>
-    <div class="moves" id="p-moves"></div>
     <div id="p-note"></div>
     <div id="p-live"></div>
     <div id="p-docs"></div>
@@ -754,57 +789,79 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); 
     <div class="section"><h2>History</h2><ol class="timeline" id="p-history"></ol></div>
   </div>
 </aside>
-<dialog id="dialog" aria-labelledby="d-title">
-  <div class="in">
+<dialog id="dialog" class="sheet glass" aria-labelledby="d-title">
+  <div class="form">
     <h2 id="d-title">New card</h2>
     <p>One idea, small enough for one pull request. Its first line is its title. It waits for a spec run once it is added; with earlier cards named, until they are done.</p>
     <textarea id="d-text" placeholder="What should change, and why?" spellcheck="true"></textarea>
     <div class="need" id="d-need" hidden>Write what the card is about.</div>
-    <div class="after">
-      <div id="d-repo-row" hidden>
-        <label for="d-repo">Repo</label>
-        <select id="d-repo"></select>
-      </div>
-      <label for="d-after">After cards (optional)</label>
-      <input type="text" id="d-after" placeholder="3, 5" autocomplete="off" spellcheck="false">
-      <label for="d-fixes">Fixes card (optional)</label>
-      <input type="text" id="d-fixes" placeholder="7" autocomplete="off" spellcheck="false">
-      <label for="d-work-item">Work item (optional)</label>
-      <input type="text" id="d-work-item" placeholder="1234" autocomplete="off" spellcheck="false">
+    <div class="fgrid">
+      <div id="d-repo-row" hidden><label for="d-repo">Repo</label><select id="d-repo"></select></div>
+      <div><label for="d-work-item">Work item</label><input type="text" id="d-work-item" placeholder="Optional, e.g. 1234" autocomplete="off" spellcheck="false"></div>
+      <div><label for="d-after">After cards</label><input type="text" id="d-after" placeholder="Optional, e.g. 3, 5" autocomplete="off" spellcheck="false"></div>
+      <div><label for="d-fixes">Fixes card</label><input type="text" id="d-fixes" placeholder="Optional, e.g. 7" autocomplete="off" spellcheck="false"></div>
     </div>
-    <div class="act">
-      <span class="hint" id="d-hint"><kbd>&#8984;</kbd> <kbd>Enter</kbd> adds it</span>
-      <button type="button" id="d-cancel">Cancel</button>
-      <button type="button" id="d-add" class="primary">Add card</button>
+    <div class="acts">
+      <span class="hint" id="d-hint"><kbd>⌘↩</kbd> adds it</span>
+      <button type="button" class="btn" id="d-cancel" data-cancel>Cancel</button>
+      <button type="button" class="btn primary" id="d-add">Add card</button>
     </div>
   </div>
 </dialog>
-<dialog id="note" class="small" aria-labelledby="n-title">
-  <div class="in">
+<dialog id="note" class="sheet glass" aria-labelledby="n-title">
+  <div class="form">
     <h2 id="n-title"></h2>
-    <p id="n-what"></p>
+    <div class="ctx"><b id="n-card" dir="auto"></b><div id="n-what"></div></div>
     <label for="n-text" id="n-label">What should change?</label>
-    <textarea id="n-text" spellcheck="true"></textarea>
-    <div class="after" id="n-work-item-row" hidden>
-      <label for="n-work-item">Work item (optional)</label>
-      <input type="text" id="n-work-item" placeholder="1234" autocomplete="off" spellcheck="false">
+    <textarea id="n-text" class="short" spellcheck="true"></textarea>
+    <div class="need" id="n-need" hidden>Say what should change, and why.</div>
+    <div class="fgrid" id="n-work-item-row" hidden>
+      <div><label for="n-work-item">Work item</label><input type="text" id="n-work-item" placeholder="Optional" autocomplete="off" spellcheck="false"></div>
     </div>
-    <div class="act">
+    <div class="acts">
       <span class="hint" id="n-hint"></span>
-      <button type="button" id="n-cancel">Cancel</button>
-      <button type="button" id="n-go" class="primary"></button>
+      <button type="button" class="btn" id="n-cancel" data-cancel>Cancel</button>
+      <button type="button" class="btn primary" id="n-go"></button>
     </div>
   </div>
 </dialog>
-<dialog id="ask" class="small" aria-labelledby="a-title">
-  <div class="in">
+<dialog id="pub" class="sheet glass" aria-labelledby="pb-title">
+  <div class="form">
+    <h2 id="pb-title"></h2>
+    <div class="ctx"><b id="pb-card" dir="auto"></b><div id="pb-what"></div><ul id="pb-names" hidden></ul></div>
+    <div class="fgrid">
+      <div><label for="pb-work-item">Work item</label><input type="text" id="pb-work-item" placeholder="1234" autocomplete="off" spellcheck="false"><span class="hint">The repo needs one before the card is published.</span></div>
+    </div>
+    <div class="acts">
+      <span class="hint" id="pb-hint"></span>
+      <button type="button" class="btn" id="pb-cancel" data-cancel>Cancel</button>
+      <button type="button" class="btn primary" id="pb-go">Publish</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="ask" class="sheet glass alert" aria-labelledby="a-title">
+  <div class="alert-in">
+    <img class="app-ico" src="/icon.svg" alt="" width="64" height="64">
     <h2 id="a-title"></h2>
     <p id="a-what">This change touches workflow files. The Git host runs them as soon as the change is published.</p>
-    <ul class="names" id="a-names"></ul>
-    <div class="act">
-      <span class="hint" id="a-hint"></span>
-      <button type="button" id="a-cancel">Cancel</button>
-      <button type="button" id="a-go" class="primary">Publish</button>
+    <ul id="a-names"></ul>
+    <p class="err" id="a-hint" hidden></p>
+    <div class="btns">
+      <button type="button" class="btn" id="a-cancel" data-cancel>Cancel</button>
+      <button type="button" class="btn primary" id="a-go">Publish</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="drop" class="sheet glass alert" aria-labelledby="dr-title">
+  <div class="alert-in">
+    <img class="app-ico" src="/icon.svg" alt="" width="64" height="64">
+    <h2 id="dr-title" dir="auto"></h2>
+    <p id="dr-what"></p>
+    <label>Why? Optional; the history keeps it.<input type="text" id="dr-text" autocomplete="off" spellcheck="true"></label>
+    <p class="err" id="dr-hint" hidden></p>
+    <div class="btns">
+      <button type="button" class="btn" id="dr-cancel" data-cancel>Cancel</button>
+      <button type="button" class="btn danger" id="dr-go">Drop</button>
     </div>
   </div>
 </dialog>
@@ -825,7 +882,7 @@ const MOVES = {
   "send-back": "Send back to implement",
   done: "Done",
   "to-spec": "Send back to spec",
-  drop: "Drop the card",
+  drop: "Drop",
   start: "Start",
   "to-host": "Back to the Git host",
   "to-review": "Review the branch as it is",
@@ -947,6 +1004,17 @@ const ICONS = {
   notStarted: ["M96.26,37.05A8,8,0,0,1,102,27.29a104.11,104.11,0,0,1,52,0,8,8,0,0,1-2,15.75,8.15,8.15,0,0,1-2-.26,88.09,88.09,0,0,0-44,0A8,8,0,0,1,96.26,37.05ZM53.79,55.14a104.05,104.05,0,0,0-26,45,8,8,0,0,0,15.42,4.27,88,88,0,0,1,22-38.09A8,8,0,0,0,53.79,55.14ZM43.21,151.55a8,8,0,1,0-15.42,4.28,104.12,104.12,0,0,0,26,45,8,8,0,0,0,11.41-11.22A88.14,88.14,0,0,1,43.21,151.55ZM150,213.22a88,88,0,0,1-44,0,8,8,0,1,0-4,15.49,104.11,104.11,0,0,0,52,0,8,8,0,0,0-4-15.49ZM222.65,146a8,8,0,0,0-9.85,5.58,87.91,87.91,0,0,1-22,38.08,8,8,0,1,0,11.42,11.21,104,104,0,0,0,26-45A8,8,0,0,0,222.65,146Zm-9.86-41.54a8,8,0,0,0,15.42-4.28,104,104,0,0,0-26-45,8,8,0,1,0-11.41,11.22A88,88,0,0,1,212.79,104.45Z"],
   // x-circle
   dropped: ["M165.66,101.66,139.31,128l26.35,26.34a8,8,0,0,1-11.32,11.32L128,139.31l-26.34,26.35a8,8,0,0,1-11.32-11.32L116.69,128,90.34,101.66a8,8,0,0,1,11.32-11.32L128,116.69l26.34-26.35a8,8,0,0,1,11.32,11.32ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"],
+  // x
+  close: ["M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"],
+  // arrow-square-out
+  external: ["M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z"],
+  // sidebar-simple
+  wide: [
+    "M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,56H80V200H40ZM216,200H96V56H216V200Z",
+    "M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,160H88V56H216V200Z",
+  ],
+  // play
+  play: ["M232.4,114.49,88.32,26.35a16,16,0,0,0-16.2-.3A15.86,15.86,0,0,0,64,39.87V216.13A15.94,15.94,0,0,0,80,232a16.07,16.07,0,0,0,8.36-2.35L232.4,141.51a15.81,15.81,0,0,0,0-27ZM80,215.94V40l143.83,88Z"],
   // arrow-clockwise
   reload: ["M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16H211.4L184.81,71.64l-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,0,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60L224,85.8V56a8,8,0,1,1,16,0Z"],
 };
@@ -1091,31 +1159,6 @@ function stopped(c) {
   };
 }
 
-function badgeOf(c) {
-  if (c.waits_for === "run" && c.run) return ["live", "running"];
-  if (c.waits_for === "run") return ["", "waits for a run"];
-  if (c.waits_for === "approval") return ["approval", "your approval"];
-  if (c.waits_for === "developer") return c.stage === "backlog" ? ["idle", "not started"] : ["needs", "needs you"];
-  if (c.waits_for === "room") return ["idle", "queued"];
-  if (c.waits_for === "host") return ["ready", "at the Git host"];
-  if (c.dropped) return ["dropped", "dropped"];
-  if (c.merged) return ["merged", "merged"];
-  return ["done", "done"];
-}
-
-function badge(c) {
-  const [cls, text] = badgeOf(c);
-  const b = el("span", "badge " + cls);
-  if (cls === "live") b.append(el("span", "pulse"));
-  b.append(document.createTextNode(text));
-  if (cls === "live" && c.run.since) {
-    const t = el("span", "elapsed");
-    t.dataset.since = c.run.since;
-    b.append(document.createTextNode(" "), t);
-  }
-  return b;
-}
-
 // roundOf is the label of a card in implement or review that review sent
 // back: the round it is in, of the three the rule makes at most, or past
 // them, how often it was sent back; null for a card not sent back.
@@ -1125,15 +1168,8 @@ function roundOf(c) {
   return el("span", "round", n <= 2 ? "round " + (n + 1) + " of 3" : "sent back " + n + " times");
 }
 
-function elapsed(since) {
-  const s = Math.max(0, Math.floor((Date.now() + skew - Date.parse(since)) / 1000));
-  if (s < 60) return s + "s";
-  const m = Math.floor(s / 60);
-  if (m < 60) return m + "m " + String(s % 60).padStart(2, "0") + "s";
-  return Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m";
-}
 function tickClocks() {
-  for (const e of document.querySelectorAll(".elapsed[data-since]")) e.textContent = elapsed(e.dataset.since);
+  for (const e of document.querySelectorAll(".elapsed[data-since]")) e.textContent = duration(sinceNow(e.dataset.since));
   for (const e of document.querySelectorAll(".t-state .when[data-since]")) e.textContent = duration(sinceNow(e.dataset.since));
   for (const e of document.querySelectorAll(".bits > .when[data-since]")) writeClock(e);
 }
@@ -1830,6 +1866,7 @@ async function rowMove(tile, action, box) {
     await publish(c, box);
     return;
   }
+  if (action === "drop") { openDrop(c, box); return; }
   if (m.note === "none") {
     const res = await decide(c.id, action, "", box);
     if (res.refused) sayInInbox(c.id, res.refused);
@@ -1904,9 +1941,14 @@ function inline(parent, text) {
 }
 
 // A link is followed only by a click, in a new tab, and only to http or https.
+// It leaves Kiln, so it ends in "↗", which sits with the text's last
+// character in a span that does not wrap, so that it never stands on a line
+// of its own (rule 13).
 function link(text, url) {
   if (!/^https?:\/\//i.test(url)) return document.createTextNode(text + " (" + url + ")");
-  const a = el("a", null, text);
+  const chars = Array.from(text);
+  const a = el("a", null, chars.slice(0, -1).join(""));
+  a.append(el("span", "nowrap", chars.slice(-1).join("") + "\u00a0↗"));
   a.href = url;
   a.title = url;
   a.target = "_blank";
@@ -2061,29 +2103,55 @@ function closeCard() {
 function hideCard() {
   openId = null;
   markOpen();
+  const insp = $("inspector");
   // No focus ring is left behind on what the page put focus on.
-  if ($("panel").contains(document.activeElement) || document.activeElement === $("new")) document.activeElement.blur();
-  $("panel").classList.remove("on");
-  $("panel").setAttribute("aria-hidden", "true");
-  $("scrim").classList.remove("on");
+  if (insp.contains(document.activeElement) || document.activeElement === $("new")) document.activeElement.blur();
+  insp.classList.remove("open");
+  insp.setAttribute("aria-hidden", "true");
+  insp.inert = true;
+  $("content").classList.remove("narrow");
 }
 function fromHash() {
   const m = location.hash.match(/^#card-(\d+)$/);
   if (m) showCard(Number(m[1])); else hideCard();
 }
 async function showCard(id) {
+  const insp = $("inspector");
   if (openId !== id) {
     openId = id;
     markOpen();
     cardKeys = {};
     shownActivity = [];
     $("p-moves").replaceChildren();
-    $("p-body").scrollTop = 0;
+    insp.scrollTop = 0;
   }
-  $("panel").classList.add("on");
-  $("panel").setAttribute("aria-hidden", "false");
-  $("scrim").classList.add("on");
+  layoutWide();
+  insp.classList.add("open");
+  insp.setAttribute("aria-hidden", "false");
+  insp.inert = false;
+  $("content").classList.add("narrow");
   await refreshCard();
+}
+
+// Wide: the inspector at max(--inspector-w, min(720px, window − sidebar −
+// 200px)), offered only where that is wider than normal (rule 19). It is
+// kept for the page's life, for every card.
+let wide = false;
+function canWide() {
+  const root = getComputedStyle(document.documentElement);
+  const side = parseFloat(root.getPropertyValue("--sidebar-w")) || 0;
+  const normal = parseFloat(root.getPropertyValue("--inspector-w")) || 0;
+  return Math.min(720, document.documentElement.clientWidth - side - 200) > normal;
+}
+function layoutWide() {
+  const can = canWide(), on = wide && can, b = $("p-wide");
+  b.hidden = !can;
+  b.setAttribute("aria-pressed", String(on));
+  b.title = on ? "Wide is on: click for narrow" : "Wide is off: click for wide";
+  b.setAttribute("aria-label", "Wide");
+  b.replaceChildren(icon("wide", on));
+  $("inspector").classList.toggle("wide", on);
+  $("content").classList.toggle("wide", on);
 }
 
 async function refreshCard() {
@@ -2101,9 +2169,13 @@ async function refreshCard() {
 
 function renderMissing(id) {
   $("p-id").textContent = "#" + id;
+  $("p-stage").replaceChildren();
+  $("p-stage").hidden = true;
+  $("p-repo").hidden = true;
+  $("p-pr").hidden = true;
   $("p-state").replaceChildren();
   $("p-title").textContent = "There is no card #" + id + ".";
-  for (const k of ["p-order", "p-reason", "p-moves", "p-note", "p-live", "p-docs", "p-history"]) $(k).replaceChildren();
+  for (const k of ["p-order", "p-cost", "p-interventions", "p-moves", "p-note", "p-live", "p-docs", "p-history"]) $(k).replaceChildren();
   $("p-text").textContent = "";
   cardKeys = {};
 }
@@ -2118,21 +2190,33 @@ function part(name, value, render) {
 
 function renderCard(c) {
   skew = Date.parse(c.now) - Date.now();
-  part("head", [c.id, c.title, c.stage, c.waits_for, !!c.run, c.run && c.run.since, c.send_backs, c.cost && c.cost.label, c.interventions], () => {
-    $("p-id").textContent = "#" + c.id;
-    const st = $("p-state");
-    st.replaceChildren(el("span", "dot " + c.stage), el("span", null, STAGE_NAME[c.stage]), badge(c));
-    const round = roundOf(c);
-    if (round) st.append(round);
+  part("head", [c.id, c.title, c.stage, manyRepos, c.repo, c.pull_request, c.cost && c.cost.label, c.interventions], () => {
+    const stage = $("p-stage");
+    stage.className = "chip stage " + c.stage;
+    stage.replaceChildren(el("span", "dot " + c.stage), document.createTextNode(STAGE_NAME[c.stage]));
+    stage.hidden = false;
+    // With more than one repo the card names its own (ADR 0014); "·" keeps
+    // to the number before it (rule 16).
+    $("p-id").textContent = "#" + c.id + (manyRepos ? "\u00a0·" : "");
+    const repo = $("p-repo");
+    repo.hidden = !manyRepos;
+    repo.textContent = manyRepos ? c.repo : "";
+    repo.title = manyRepos ? c.repo : "";
+    const pr = $("p-pr");
+    const address = c.pull_request && c.pull_request.address;
+    pr.hidden = !(address && /^https?:\/\//i.test(address));
+    if (pr.hidden) pr.removeAttribute("href"); else pr.href = address;
+    if (!pr.firstChild) pr.append(icon("external"));
     $("p-title").textContent = c.title || "(no title)";
-    $("p-cost").textContent = c.cost ? c.cost.label : "";
+    // The cost wraps between its parts: each amount keeps to its name.
+    $("p-cost").textContent = c.cost ? c.cost.label.replace(/ (?=\$)/g, "\u00a0") : "";
     $("p-interventions").textContent = interventionsText(c.interventions);
   });
   part("order", [c.repo, manyRepos, c.predecessors, c.queued_for, c.fixes, c.fixed_by, c.work_item, c.origin, c.later], () => {
     const o = $("p-order");
     const lines = [];
     if (manyRepos) lines.push([document.createTextNode("In " + c.repo)]);
-    if (c.predecessors.length) lines.push([document.createTextNode("After " + cardList(c.predecessors) + (c.queued_for.length ? " · waits for " + cardList(c.queued_for) : ""))]);
+    if (c.predecessors.length) lines.push([document.createTextNode("After " + cardList(c.predecessors) + (c.queued_for.length ? SEP + "waits for " + cardList(c.queued_for) : ""))]);
     if (c.fixes) lines.push([document.createTextNode("Fixes card "), cardLink(c.fixes)]);
     if (c.work_item) lines.push([document.createTextNode("Work item #" + c.work_item)]);
     if (c.fixed_by.length) lines.push(linkList(c.fixed_by.length > 1 ? "Fixed by cards " : "Fixed by card ", c.fixed_by));
@@ -2140,33 +2224,31 @@ function renderCard(c) {
     if (c.later.length) lines.push(linkList(c.later.length > 1 ? "Split into cards " : "Split into card ", c.later));
     o.replaceChildren();
     lines.forEach((nodes, i) => {
-      if (i) o.append(document.createTextNode(" · "));
+      if (i) o.append(document.createTextNode(SEP));
       o.append(...nodes);
     });
     o.hidden = !lines.length;
   });
   const last = c.history[c.history.length - 1];
-  part("reason", [c.stage, c.waits_for, c.reason, !!c.run, c.dropped, c.note, c.publishing, c.pull_request, c.merged], () => {
-    const box = $("p-reason");
-    box.replaceChildren();
-    if (c.publishing || c.pull_request) {
-      box.append(pullOf(c));
-      return;
+  part("state", [c.stage, c.waits_for, c.reason, c.run, c.dropped, c.note, c.publishing, c.pull_request, c.merged, c.send_backs, c.queued_for, last && last.note], () => {
+    const box = $("p-state");
+    const st = stateOf(c);
+    box.className = "cv-state" + (st.cls ? " " + st.cls : "");
+    const words = el("div");
+    const line = el("div", "st-line");
+    line.append(el("b", null, st.text));
+    if (st.since) {
+      const t = el("span", "elapsed");
+      t.dataset.since = st.since;
+      t.textContent = duration(sinceNow(st.since));
+      line.append(document.createTextNode(SEP), t);
     }
-    if (c.dropped) {
-      const r = el("div", "reason");
-      r.append(el("b", null, "Dropped by you."));
-      if (last && last.note) r.append(el("div", "words", last.note));
-      box.append(r);
-      return;
-    }
-    // While a run is in flight, the last reason is of an earlier run; a note
-    // of the developer's shows as theirs, below.
-    if (c.run || c.note || (!c.reason && !needsYou(c))) return;
-    const r = el("div", "reason" + (needsYou(c) ? " needs" : ""));
-    if (needsYou(c)) r.append(el("b", null, "Needs you. "));
-    reasonInto(r, c.reason, stopped(c), true);
-    box.append(r);
+    const round = roundOf(c);
+    if (round) line.append(el("span", "sec", SEP + round.textContent));
+    words.append(line);
+    const why = stateWhy(c, last);
+    if (why) words.append(why);
+    box.replaceChildren(icon(st.icon, st.cls === "hot" || st.cls === "warn"), words);
   });
   part("moves", [c.id, c.stage, c.moves, c.waits_for, sentBack(c), c.work_item, c.work_item_needed], () => renderMoves(c));
   part("note", [c.note, c.stage], () => {
@@ -2203,18 +2285,36 @@ function renderCard(c) {
   tickClocks();
 }
 
+// stateWhy is the reason under the card's state, whole: where its publishing
+// is, that the developer dropped it, or its last reason with its run's facts
+// and a failed check's, feedback's or expired builds' output; null with none.
+function stateWhy(c, last) {
+  if (c.publishing || c.pull_request) return pullOf(c);
+  const r = el("div", "st-why");
+  if (c.dropped) {
+    r.append(el("b", null, "Dropped by you."));
+    if (last && last.note) r.append(el("div", "words", last.note));
+    return r;
+  }
+  // While a run is in flight, the last reason is of an earlier run; a note
+  // of the developer's shows as theirs, below.
+  if (c.run || c.note || (!c.reason && !needsYou(c))) return null;
+  reasonInto(r, c.reason, stopped(c), true);
+  return r;
+}
+
 // pullOf says where a card's publishing is: "Publishing…" while the core
 // publishes it, then its pull request, as a link only to http or https, and
 // whether it waits for the Git host or was merged.
 function pullOf(c) {
-  const r = el("div", "reason pull");
+  const r = el("div", "st-why");
   if (c.publishing) {
-    r.append(el("span", "pulse"), el("b", null, "Publishing…"),
+    r.append(el("b", null, "Publishing…"), document.createTextNode(" "),
       el("span", "fact", "the publish command puts the change on the Git host"));
     return r;
   }
-  r.append(el("b", null, c.merged ? "Merged." : "The pull request:"), link(c.pull_request.address, c.pull_request.address));
-  if (!c.merged) r.append(el("span", "fact", "waits for the Git host"));
+  r.append(el("b", null, c.merged ? "Merged." : "The pull request:"), document.createTextNode(" "), link(c.pull_request.address, c.pull_request.address));
+  if (!c.merged) r.append(document.createTextNode(" "), el("span", "fact", "waits for the Git host"));
   return r;
 }
 
@@ -2239,93 +2339,83 @@ function first(c) {
   return sentBack(c) ? "send-back" : "again";
 }
 
-// quiet says whether a move is shown quiet: closing a card without publishing
-// it, or from the Git host.
+// quiet says whether a move goes after the others: closing a card without
+// publishing it, or from the Git host.
 function quiet(c, m) { return m.action === "done" && (canPublish(c) || c.waits_for === "host"); }
 
+// MOVE_ICON is the icon on a move's button.
+const MOVE_ICON = { start: "play", approve: "approve", publish: "publish", "send-back": "sendback", "to-spec": "sendback" };
+function moveIcon(c, action) {
+  if (action === "again") return c.stage === "spec" && c.waits_for === "approval" ? "sendback" : null;
+  return MOVE_ICON[action] || null;
+}
+
+// opensOf is what a move's button opens: "sheet" for a move that asks for
+// words, "alert" for one that asks only for a yes, and "" for one that acts
+// at once (rule 10). Publish asks for the work item a repo needs in a sheet,
+// and for a yes to workflow files in an alert.
+function opensOf(c, m) {
+  if (m.action === "drop") return "alert";
+  if (m.action === "publish") {
+    if (c.work_item_needed) return "sheet";
+    return c.change && c.change.workflows && c.change.workflows.length ? "alert" : "";
+  }
+  return m.note === "none" ? "" : "sheet";
+}
+
+// moveButton is a move's button: its icon, which sits on one top with its
+// label, its class and what it opens.
+function moveButton(label, cls, iconName, opens) {
+  const b = el("button", "btn" + (cls ? " " + cls : ""));
+  b.type = "button";
+  const parts = el("span", "b-in");
+  if (iconName) parts.append(icon(iconName));
+  parts.append(document.createTextNode(label));
+  b.append(parts);
+  if (opens) b.setAttribute("data-opens", opens);
+  return b;
+}
+
 // renderMoves shows the moves the card's state allows: the one that matters
-// first and filled, the others quiet, sending back to spec last, and dropping
-// the card small and apart, on the right. Back to the Git host comes right
-// after the send-back to implement.
+// first and filled, the only accent button (rule 4), the others gray, sending
+// back to spec and closing late, and Drop last, gray with red text. Back to
+// the Git host comes right after the send-back to implement.
 function renderMoves(c) {
   const box = $("p-moves");
   box.replaceChildren();
   const rank = (m) => m.action === first(c) ? 0 : m.action === "to-host" ? 0.5 : quiet(c, m) ? 3 : m.action === "to-spec" ? 2 : 1;
   const moves = c.moves.filter((m) => m.action !== "drop").sort((a, b) => rank(a) - rank(b));
-  // An approval takes a note in a field of its own before the buttons, empty
-  // by default, so that approving without one stays a single click.
-  const approves = c.moves.some((m) => m.action === "approve" && m.note !== "none");
-  if (approves) {
-    const f = el("div", "approve-note");
-    const label = el("label", null, "A note on the spec (optional)");
-    label.htmlFor = "p-approve-note";
-    const ta = el("textarea");
-    ta.id = "p-approve-note";
-    ta.rows = 3;
-    ta.spellcheck = true;
-    f.append(label, ta, el("div", "hint", "The implement and review runs are told it after the spec; where the two differ, the note counts. The pull request's title and the model come from the spec's own lines."));
-    const wl = el("label", null, "Work item (optional)");
-    wl.htmlFor = "p-approve-work-item";
-    const wi = el("input");
-    wi.type = "text";
-    wi.id = "p-approve-work-item";
-    wi.placeholder = "1234";
-    wi.autocomplete = "off";
-    wi.spellcheck = false;
-    if (c.work_item) wi.value = String(c.work_item);
-    f.append(wl, wi);
-    box.append(f);
-  }
-  // A repo that needs a work item number before publishing: the field stands
-  // before the buttons, and its value goes with publish.
-  if (c.work_item_needed && canPublish(c)) {
-    const f = el("div", "work-item");
-    const label = el("label", null, "Work item");
-    label.htmlFor = "p-work-item";
-    const input = el("input");
-    input.type = "text";
-    input.id = "p-work-item";
-    input.placeholder = "1234";
-    input.autocomplete = "off";
-    input.spellcheck = false;
-    f.append(label, input, el("div", "hint", "The repo needs one before the card is published."));
-    box.append(f);
-  }
+  const drop = c.moves.find((m) => m.action === "drop");
   moves.forEach((m, i) => {
-    const b = el("button", i === 0 && rank(m) === 0 ? "primary" : quiet(c, m) ? "quiet" : "", moveLabel(c, m.action));
-    b.type = "button";
+    const b = moveButton(moveLabel(c, m.action), i === 0 && rank(m) === 0 ? "primary" : "", moveIcon(c, m.action), opensOf(c, m));
+    b.dataset.action = m.action;
     if (m.action === "to-host") b.title = "You answered at the Git host; Kiln brings the card back only for feedback newer than now.";
-    if (m.action === "approve" && approves) {
-      b.addEventListener("click", async () => {
-        const r = await decide(c.id, "approve", $("p-approve-note").value, box, workItemMore($("p-approve-work-item").value));
-        if (r && r.refused) {
-          for (const old of box.querySelectorAll(".err")) old.remove();
-          box.append(el("span", "err", r.refused));
-        }
-      });
-    } else {
-      b.addEventListener("click", async () => {
-        if (m.action === "publish") return publish(c, box);
-        if (m.note !== "none") return openNote(c, m, box);
-        const r = await decide(c.id, m.action, "", box);
-        if (r.refused) sayOnPage(box, r.refused);
-      });
-    }
+    b.addEventListener("click", () => moveOf(c, m, box));
     box.append(b);
   });
+  if (drop) {
+    const b = moveButton(MOVES.drop, "danger", null, opensOf(c, drop));
+    b.dataset.action = "drop";
+    b.addEventListener("click", () => moveOf(c, drop, box));
+    box.append(b);
+  }
   if (!moves.length) {
     const note = c.waits_for === "run" ? "Kiln works on it; nothing to do." :
       c.publishing ? "Kiln publishes it; nothing to do." :
       c.waits_for === "nothing" ? "Nothing left to do." : "No move for this state.";
     box.append(el("span", "note", note));
   }
-  const drop = c.moves.find((m) => m.action === "drop");
-  if (drop) {
-    const b = el("button", "drop", MOVES.drop);
-    b.type = "button";
-    b.addEventListener("click", () => openNote(c, drop, box));
-    box.append(b);
-  }
+}
+
+// moveOf makes a move from the inspector or a row of the Inbox: Drop opens
+// its alert, Publish asks what it must, a move that takes a note opens its
+// sheet, and any other acts at once.
+async function moveOf(c, m, box) {
+  if (m.action === "drop") return openDrop(c, box);
+  if (m.action === "publish") return publish(c, box);
+  if (m.note !== "none") return openNote(c, m, box);
+  const r = await decide(c.id, m.action, "", box);
+  if (r.refused) sayRefused(c.id, box, r.refused);
 }
 
 // decide sends a move, with a note, from the card's page or a row of the
@@ -2394,21 +2484,54 @@ function sayRefused(id, box, text) {
 let askFor = null;  // the card the question is open for
 let askTip = "";     // the tip of the change whose workflow files it shows
 let askBox = null;   // the buttons the question was asked from
+let publishWorkItem = ""; // the work item typed in the publish sheet, which goes with the alert's yes
+let pubFor = null;   // the card the publish sheet is open for: {id, files, tip, box}
 
-// workItemField is the card page's field "Work item" for publishing, when
-// the card's page is open on the card.
-function workItemField(id) {
-  const field = $("p-work-item");
-  return openId === id && field ? field.value : "";
-}
-
-// publish publishes a card from its page or its row: with workflow files in
-// its change, only after the question (ADR 0060).
+// publish publishes a card from the inspector or its row: for a repo that
+// needs a work item, after its sheet; with workflow files in its change, only
+// after the question (ADR 0060).
 async function publish(c, box) {
   const files = (c.change && c.change.workflows) || [];
+  if (c.work_item_needed) { openPublish(c, files, box); return; }
+  publishWorkItem = "";
   if (files.length) { askPublish(c.id, files, c.change.tip, "", box); return; }
-  const r = await decide(c.id, "publish", "", box, workItemMore(workItemField(c.id)));
+  const r = await decide(c.id, "publish", "", box, workItemMore(publishWorkItem));
   if (r && r.refused) sayRefused(c.id, box, r.refused);
+}
+
+// openPublish opens the publish sheet, with the field "Work item" and, when
+// the change touches workflow files, their names.
+function openPublish(c, files, box) {
+  pubFor = { id: c.id, files, tip: (c.change && c.change.tip) || "", box: box || $("p-moves") };
+  $("pb-title").textContent = "Publish #" + c.id + "?";
+  $("pb-card").textContent = c.title || "(no title)";
+  $("pb-what").textContent = files.length ? "This change touches workflow files. The Git host runs them as soon as the change is published." : "";
+  const names = $("pb-names");
+  names.replaceChildren();
+  for (const f of files) { const li = el("li"); li.append(el("code", null, f)); names.append(li); }
+  names.hidden = !files.length;
+  $("pb-work-item").value = c.work_item ? String(c.work_item) : "";
+  hintInto($("pb-hint"), "↩", "publish");
+  $("pb-go").disabled = false;
+  $("pub").showModal();
+  $("pb-work-item").focus();
+}
+
+async function sendPub() {
+  if (!pubFor || $("pb-go").disabled) return;
+  $("pb-go").disabled = true;
+  publishWorkItem = $("pb-work-item").value;
+  const yes = pubFor.files.length ? { workflow_yes: true, tip: pubFor.tip } : {};
+  const r = await decide(pubFor.id, "publish", "", $("pub"), Object.assign(yes, workItemMore(publishWorkItem)));
+  if (r.asked) { askBox = pubFor.box; $("pub").close(); return; }
+  if (r.refused) {
+    const hint = $("pb-hint");
+    hint.className = "err";
+    hint.textContent = r.refused;
+    $("pb-go").disabled = false;
+    return;
+  }
+  $("pub").close();
 }
 
 // workItemOf reads a field "Work item": one number, with one "#" before it or
@@ -2434,8 +2557,8 @@ function askPublish(id, files, tip, said, box) {
   $("a-title").textContent = "Publish #" + id + "?";
   const names = $("a-names");
   names.replaceChildren();
-  for (const f of files) { const li = el("li"); li.append(el("code", null, f)); names.append(li); }
-  $("a-hint").className = said ? "err" : "hint";
+  for (const f of files) names.append(el("li", null, f));
+  $("a-hint").hidden = !said;
   $("a-hint").textContent = said || "";
   $("a-go").disabled = false;
   if (!$("ask").open) $("ask").showModal();
@@ -2445,15 +2568,46 @@ function askPublish(id, files, tip, said, box) {
 async function sendPublish() {
   if (askFor === null) return;
   $("a-go").disabled = true;
-  const r = await decide(askFor, "publish", "", askBox, Object.assign({ workflow_yes: true, tip: askTip }, workItemMore(workItemField(askFor))));
+  const r = await decide(askFor, "publish", "", askBox, Object.assign({ workflow_yes: true, tip: askTip }, workItemMore(publishWorkItem)));
   if (r.asked) return;
   if (r.refused) {
-    $("a-hint").className = "err";
+    $("a-hint").hidden = false;
     $("a-hint").textContent = r.refused;
     $("a-go").disabled = false;
     return;
   }
   $("ask").close();
+}
+
+// The drop's alert: the card goes to done as dropped, with the developer's
+// optional why.
+
+let dropFor = null; // the card the alert is open for: {id, box}
+
+function openDrop(c, box) {
+  dropFor = { id: c.id, box: box || $("p-moves") };
+  $("dr-title").textContent = "Drop #" + c.id + "?";
+  $("dr-what").replaceChildren(el("bdi", null, c.title || "(no title)"), el("br"), el("br"),
+    document.createTextNode(noteText(c, { action: "drop", note: "optional" }).what));
+  $("dr-text").value = "";
+  $("dr-hint").hidden = true;
+  $("dr-hint").textContent = "";
+  $("dr-go").disabled = false;
+  $("drop").showModal();
+  $("dr-cancel").focus();
+}
+
+async function sendDrop() {
+  if (!dropFor || $("dr-go").disabled) return;
+  $("dr-go").disabled = true;
+  const r = await decide(dropFor.id, "drop", $("dr-text").value, dropFor.box);
+  if (r.refused) {
+    $("dr-hint").hidden = false;
+    $("dr-hint").textContent = r.refused;
+    $("dr-go").disabled = false;
+    return;
+  }
+  $("drop").close();
 }
 
 // The dialog of a note
@@ -2472,30 +2626,30 @@ function noteText(c, m) {
         label: "A note on the spec (optional)", go: "Approve" };
     case "drop": {
       const branch = c.change && c.change.branch ? " Its branch " + c.change.branch + " stays." : "";
-      return { title: "Drop #" + c.id + " “" + (c.title || "(no title)") + "”?",
+      return { title: "Drop #" + c.id + "?",
         what: "It goes to done as dropped, and no run is started for it." + branch + waitersOf(c),
-        label: "Why? Optional; the history keeps it.", go: "Drop the card" };
+        label: "Why? Optional; the history keeps it.", go: "Drop" };
     }
     case "to-review":
       return { title: "Review the branch as it is",
         what: "A review run starts on the card's branch as it is, as after an implement run that saved a change. It is told your note, if any, among your notes since the approval, and so are later runs.",
         label: "A note for the review (optional)", go: "Review the branch as it is" };
     case "to-spec":
-      return { title: "Send back to spec", what: "The card waits for a new spec run. It is told the spec it replaces and the last report or review." + optional,
+      return { title: "Send #" + c.id + " back to spec?", what: "The card waits for a new spec run. It is told the spec it replaces and the last report or review." + optional,
         label: "What should change?", go: "Send back to spec" };
     case "send-back":
-      if (c.waits_for === "host") return { title: "Send back to implement",
+      if (c.waits_for === "host") return { title: "Send #" + c.id + " back to implement?",
         what: "The card goes back to implement and waits for a run, which is told your note; the note wins where it differs from the spec. The pull request is left as it is on the Git host.",
         label: "What should change?", go: "Send back" };
-      if (feedbackCard(c)) return { title: "Send back to implement",
-        what: "The card goes back to implement and waits for a run, which is told the comments above and your note, if any. Once its review passes, the update is published to the same pull request.",
+      if (feedbackCard(c)) return { title: "Send #" + c.id + " back to implement?",
+        what: "The card goes back to implement and waits for a run, which is told the reviewers' comments and your note, if any. Once its review passes, the update is published to the same pull request.",
         label: "What should change?", go: "Send back" };
-      return { title: "Send back to implement", what: c.waits_for === "approval" ?
+      return { title: "Send #" + c.id + " back to implement?", what: c.waits_for === "approval" ?
         "The review passed. The card goes back to implement; the run is told the review and your note, which wins where it differs from the spec." :
         "The card goes back to implement and waits for a run." + optional,
         label: "What should change?", go: "Send back" };
     case "again":
-      if (c.stage === "spec" && c.waits_for === "approval") return { title: "Send the spec back",
+      if (c.stage === "spec" && c.waits_for === "approval") return { title: "Send #" + c.id + " back to spec?",
         what: "The card waits for a new spec run. It is told your note and the spec it replaces, and revises it.",
         label: "What should change?", go: "Send back" };
       return { title: moveLabel(c, "again"), what: "The card waits for another " + stage + " run." + optional,
@@ -2516,63 +2670,71 @@ function waitersOf(c) {
     " " + list + " wait for this card. Once their other predecessors are done, they wait for you, to be started without this card or dropped.";
 }
 
-// openNote opens the dialog of a note for a move on the card, from its page
+// openNote opens the note sheet for a move on the card, from the inspector
 // or its row; box holds the buttons it was opened from. Approving takes the
-// card's work item in a field of its own.
+// card's work item in a field of its own, prefilled with its number.
 function openNote(c, m, box) {
   noteMove = { id: c.id, action: m.action, note: m.note, box: box || $("p-moves") };
   const approval = m.action === "approve";
   $("n-work-item-row").hidden = !approval;
   $("n-work-item").value = approval && c.work_item ? String(c.work_item) : "";
+  $("n-work-item").placeholder = c.work_item_needed ? "Needed before it is published" : "Optional";
   const t = noteText(c, m);
   $("n-title").textContent = t.title;
+  $("n-card").textContent = c.title || "(no title)";
   $("n-what").textContent = t.what;
   $("n-label").textContent = t.label;
   $("n-text").value = "";
   $("n-text").placeholder = m.note === "required" ? "Say what should change, and why." : "";
+  $("n-need").hidden = true;
   $("n-go").textContent = t.go;
-  $("n-go").className = m.action === "drop" ? "danger" : "primary";
-  noteHint(m.note === "required");
+  hintInto($("n-hint"), keysGlyph(), t.go.toLowerCase());
   noteReady();
   $("note").showModal();
   $("n-text").focus();
 }
 
-// noteHint says in the dialog of a note how it is sent.
-function noteHint(required) {
-  const hint = $("n-hint");
+// keysGlyph is the shortcut that sends a sheet from its text area, as macOS
+// menus show it: plain glyphs (rule 12).
+function keysGlyph() { return /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘↩" : "Ctrl ↩"; }
+
+// hintInto says in a sheet how it is sent: the keys, then what they do.
+function hintInto(hint, keys, words) {
   hint.className = "hint";
-  hint.replaceChildren();
-  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-  hint.append(el("kbd", null, mac ? "⌘" : "Ctrl"), document.createTextNode(" "), el("kbd", null, "Enter"), document.createTextNode(required ? " sends it, once there is a note" : " sends it"));
+  hint.replaceChildren(el("kbd", null, keys), document.createTextNode(" " + words));
 }
 
-// openDismiss opens the dialog of a note for the dismiss of a proposal.
+// openDismiss opens the note sheet for the dismiss of a proposal.
 function openDismiss(p) {
   noteMove = { proposal: p.id, note: "optional" };
   $("n-work-item-row").hidden = true;
   $("n-work-item").value = "";
   $("n-title").textContent = "Dismiss the proposal?";
-  $("n-what").textContent = "“" + (p.headline || "(no title)") + "”, noticed on #" + p.card + ". No card is made from it.";
+  $("n-card").textContent = p.headline || "(no title)";
+  $("n-what").textContent = "Noticed on #" + p.card + ". No card is made from it.";
   $("n-label").textContent = "Why? Optional; the history keeps it.";
   $("n-text").value = "";
   $("n-text").placeholder = "";
+  $("n-need").hidden = true;
   $("n-go").textContent = "Dismiss";
-  $("n-go").className = "primary";
-  noteHint(false);
+  hintInto($("n-hint"), keysGlyph(), "dismiss");
   noteReady();
   $("note").showModal();
   $("n-text").focus();
 }
 
-// noteReady turns the dialog's button on, for a required note only once there
+// noteReady turns the sheet's button on, for a required note only once there
 // is text.
 function noteReady() {
   $("n-go").disabled = !!noteMove && noteMove.note === "required" && !$("n-text").value.trim();
+  if ($("n-text").value.trim()) $("n-need").hidden = true;
 }
 
 async function sendNote() {
-  if (!noteMove || $("n-go").disabled) return;
+  if (!noteMove) return;
+  // A required note asked for without one says what it needs.
+  if (noteMove.note === "required" && !$("n-text").value.trim()) { $("n-need").hidden = false; return; }
+  if ($("n-go").disabled) return;
   if (noteMove.proposal) return sendDismiss(noteMove.proposal);
   const { id, action, box } = noteMove;
   $("n-go").disabled = true;
@@ -2835,14 +2997,12 @@ function renderHistory(history, runs) {
   }
 }
 
-// The dialog
+// The new card's sheet
 
 function openDialog() {
   const d = $("dialog");
-  $("d-hint").className = "hint";
-  $("d-hint").replaceChildren();
-  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-  $("d-hint").append(el("kbd", null, mac ? "⌘" : "Ctrl"), document.createTextNode(" "), el("kbd", null, "Enter"), document.createTextNode(" adds it"));
+  if (d.open) return;
+  hintInto($("d-hint"), keysGlyph(), "adds it");
   $("d-add").disabled = false;
   $("d-need").hidden = true;
   d.showModal();
@@ -2999,9 +3159,7 @@ function reloadFor(build) {
     $("stale").hidden = true;
     return false;
   }
-  if ($("dialog").open || $("note").open || $("ask").open) return false;
-  const typed = $("p-approve-note");
-  if (openId !== null && typed && typed.value.trim()) return false;
+  if (document.querySelector("dialog[open]")) return false;
   try {
     if (sessionStorage.getItem("kiln-reloaded-for") !== build) {
       sessionStorage.setItem("kiln-reloaded-for", build);
@@ -3062,7 +3220,7 @@ $("q").addEventListener("keydown", (e) => {
 });
 $("new").addEventListener("click", openDialog);
 $("d-cancel").addEventListener("click", () => $("dialog").close());
-// The dialog gives focus back to "New card" when it closes; no ring is left on it.
+// The sheet gives focus back to "New card" when it closes; no ring is left on it.
 $("dialog").addEventListener("close", () => $("new").blur());
 $("d-text").addEventListener("input", () => { if ($("d-text").value.trim()) $("d-need").hidden = true; });
 $("d-add").addEventListener("click", addCard);
@@ -3073,22 +3231,39 @@ $("d-work-item").addEventListener("keydown", (e) => { if (e.key === "Enter") { e
 $("n-cancel").addEventListener("click", () => $("note").close());
 $("n-go").addEventListener("click", sendNote);
 $("n-text").addEventListener("input", noteReady);
+// A sheet or alert that closes gives focus back to what opened it; no ring
+// is left on it, unless another is still open.
+const blurAfter = () => { if (!document.querySelector("dialog[open]") && document.activeElement) document.activeElement.blur(); };
 $("n-text").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendNote(); } });
 $("n-work-item").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); sendNote(); } });
 // A click outside the dialog, on its backdrop, closes it without a move.
 $("note").addEventListener("click", (e) => { if (e.target === $("note")) $("note").close(); });
-$("note").addEventListener("close", () => { noteMove = null; if (document.activeElement) document.activeElement.blur(); });
+$("note").addEventListener("close", () => { noteMove = null; blurAfter(); });
 $("a-cancel").addEventListener("click", () => $("ask").close());
 $("a-go").addEventListener("click", sendPublish);
 $("ask").addEventListener("click", (e) => { if (e.target === $("ask")) $("ask").close(); });
-$("ask").addEventListener("close", () => { askFor = null; if (document.activeElement) document.activeElement.blur(); });
+$("ask").addEventListener("close", () => { askFor = null; blurAfter(); });
+$("pb-cancel").addEventListener("click", () => $("pub").close());
+$("pb-go").addEventListener("click", sendPub);
+$("pb-work-item").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); sendPub(); } });
+$("pub").addEventListener("click", (e) => { if (e.target === $("pub")) $("pub").close(); });
+$("pub").addEventListener("close", () => { pubFor = null; blurAfter(); });
+$("dr-cancel").addEventListener("click", () => $("drop").close());
+$("dr-go").addEventListener("click", sendDrop);
+$("dr-text").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); sendDrop(); } });
+$("drop").addEventListener("click", (e) => { if (e.target === $("drop")) $("drop").close(); });
+$("drop").addEventListener("close", () => { dropFor = null; blurAfter(); });
+$("p-close").append(icon("close"));
 $("p-close").addEventListener("click", closeCard);
-$("scrim").addEventListener("click", closeCard);
+$("p-wide").addEventListener("click", () => { wide = !wide; layoutWide(); });
+window.addEventListener("resize", layoutWide);
 window.addEventListener("hashchange", fromHash);
+// Escape closes an open sheet or alert first, by the browser's cancel; the
+// handler then returns while any is open, so the next Escape closes the
+// inspector.
 document.addEventListener("keydown", (e) => {
-  if ($("dialog").open || $("note").open || $("ask").open) return;
-  const inApprove = document.activeElement && document.activeElement.id === "p-approve-note" && document.activeElement.value.trim();
-  if (e.key === "Escape" && openId !== null && !inApprove) closeCard();
+  if (document.querySelector("dialog[open]")) return;
+  if (e.key === "Escape" && openId !== null) closeCard();
   const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
   if (e.key === "n" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openDialog(); }
   // ⌘N, or Ctrl-N, as the button's title says.
