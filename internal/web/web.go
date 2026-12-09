@@ -695,9 +695,28 @@ func costText(p store.Part) string {
 	case p.Runs > 0 && p.Unknown >= p.Runs:
 		return "?"
 	case p.Unknown > 0:
-		return fmt.Sprintf("$%.2f+?", p.USD)
+		return dollars(p.USD) + "+?"
 	}
-	return fmt.Sprintf("$%.2f", p.USD)
+	return dollars(p.USD)
+}
+
+// dollars writes an amount in dollars with cents and a "," every three digits
+// of its whole part: "$112,345.68".
+func dollars(usd float64) string {
+	s := strconv.FormatFloat(usd, 'f', 2, 64)
+	sign := ""
+	if strings.HasPrefix(s, "-") {
+		sign, s = "-", s[1:]
+	}
+	whole, cents, _ := strings.Cut(s, ".")
+	var b strings.Builder
+	for i, d := range whole {
+		if i > 0 && (len(whole)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(d)
+	}
+	return sign + "$" + b.String() + "." + cents
 }
 
 // costLabel says whose figure the cost is, and its stages with runs.

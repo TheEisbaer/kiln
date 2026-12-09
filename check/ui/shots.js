@@ -14,7 +14,10 @@
 // shown, and a wait over 30 seconds. After each shot it also measures the
 // rules of docs/ui-standard.md that a browser can judge (measure() below). A
 // break of a rule that is turned on fails the run; a break of one that is off
-// is only printed. The rules turned on are in on.json beside this script, or
+// is only printed. Rule 18 also judges the board's end: a board that scrolls
+// sideways leaves after its last column at least its left padding. Rule 8's
+// "takes more than one line" passes over a tile (button.tile), a card's
+// summary rather than a label; "is cut" and rule 10 still judge it. The rules turned on are in on.json beside this script, or
 // in --on. It prints one line per shot, then every break and failure, and
 // exits 1 on any failure or break of a rule that is on.
 //
@@ -46,7 +49,9 @@ const SHOT_STYLE = "Refused to apply a stylesheet because its hash, its nonce, o
 // MEASURED are the rules measure() judges. The rules turned on are the
 // array in on.json beside this script (JSON holds no comment, so it is said
 // here): the measured rules that the page keeps. A card that makes another
-// measured rule true turns it on there, in its own pull request.
+// measured rule true turns it on there, in its own pull request. Rule 18
+// includes the margin after the board's last column, and rule 8's one line
+// passes over a tile (button.tile).
 const MEASURED = [7, 8, 10, 11, 13, 15, 16, 18];
 
 // rulesOn reads the list of the rules turned on from the text, and ends the
@@ -167,7 +172,8 @@ function measure() {
     if (!visible(el)) continue;
     const text = (el.tagName === "SELECT" ? (el.selectedOptions[0] || {}).text || "" : el.textContent).trim();
     if (cut(el)) add(8, el, "is cut", "scrollWidth " + el.scrollWidth + " > clientWidth " + el.clientWidth);
-    if (el.tagName !== "SELECT") {
+    // A tile is a card's summary, not a label: its lines are not rule 8's.
+    if (el.tagName !== "SELECT" && !el.matches("button.tile")) {
       const r = document.createRange();
       r.selectNodeContents(el);
       const lines = tops(r.getClientRects());
@@ -196,6 +202,16 @@ function measure() {
     if (scrollsY && !String(st.scrollbarGutter || "").startsWith("stable")) add(11, el, "scrolls without scrollbar-gutter: stable", "scrollHeight " + el.scrollHeight + " > clientHeight " + el.clientHeight + ", gutter " + st.scrollbarGutter);
     const scrollsX = isRoot ? !/hidden|clip/.test(ox) && el.scrollWidth > el.clientWidth + 1 : /auto|scroll/.test(ox) && el.scrollWidth > el.clientWidth + 1;
     if (scrollsX && !el.matches('#board, .file pre, [role="tablist"]')) add(18, el, "scrolls sideways", "scrollWidth " + el.scrollWidth + " > clientWidth " + el.clientWidth);
+  }
+  // Rule 18: the board that scrolls sideways ends, scrolled to its end, at
+  // least its left padding after its last column.
+  const board = document.getElementById("board");
+  if (board && visible(board) && /auto|scroll/.test(getComputedStyle(board).overflowX) && board.scrollWidth > board.clientWidth + 1 && board.lastElementChild) {
+    const box = board.getBoundingClientRect();
+    const end = box.left + board.clientLeft + board.scrollWidth - board.scrollLeft;
+    const room = end - board.lastElementChild.getBoundingClientRect().right;
+    const pad = parseFloat(getComputedStyle(board).paddingLeft) || 0;
+    if (room < pad - 1) add(18, board, "ends without a margin after its last column", Math.round(room) + " px after it, left padding " + Math.round(pad) + " px");
   }
 
   // Characters: the visible character before a position, within its block.

@@ -25,6 +25,10 @@ body { margin: 0; font: 14px/1.4 sans-serif; }
 .bits > span::before { content: "·"; position: absolute; left: 0; width: 13px; text-align: center; }
 .file pre { width: 100px; overflow-x: auto; }
 .wide { width: 3000px; height: 1px; }
+#board { display: flex; gap: 10px; width: 300px; overflow-x: auto; padding: 0 0 0 20px; }
+#board > div { flex: none; width: 200px; height: 20px; }
+.tile { width: 120px; }
+.tile span { display: block; }
 </style>
 </head>
 <body>
@@ -42,6 +46,8 @@ body { margin: 0; font: 14px/1.4 sans-serif; }
 <div class="r11"><div></div></div>
 <div class="r18">a line that is far wider than its box</div>
 <p id="ok-names">claude-opus-5-5 r-0123 #2018 1,234 runs $1,234.56 9b1e4c7a2d5f 2026-12-08</p>
+<div id="board"><div>one</div><div>two</div></div>
+<button class="tile" id="ok-tile" type="button"><span>#7 a tile</span><span>Waits for a run</span></button>
 <div class="file"><pre id="ok-diff">a diff line that is far wider than its box</pre></div>
 <div class="wide"></div>
 <div class="tall"></div>

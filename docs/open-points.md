@@ -83,9 +83,8 @@ The spec for a card settles the points listed for it and removes them here in th
   - Firefox in the image: the Playwright image holds Firefox, about 118 MB compressed, which nothing uses; slimming the image is a parked idea of its own.
   - The image's size on the runner: the new toolchain image is estimated at about 1.05 to 1.1 GB compressed and about 2.8 GB unpacked, against about 0.31 GB and 0.9 GB with the Go image. Every job restores and loads it from the cache, and a fresh install pulls it; `check/in-image` prints its size in bytes, and the jobs' times show what it costs.
   - The rules today's page breaks, as `go run ./check ui` prints them under `off rule`, for the cards that rebuild the page (2026-12-08; measured with Debian's fonts and libraries, not the image's, so the image's own output may differ in where a label is cut):
-    - **15:** `#meta` is cut at 1024 and 800 pixels; counts and amounts of 1,000 or more have no thousands separator: `measures` (`%d`) and `costText` (`$%.2f`) in `web.go`, and `interventionsText`, the hosts' connections and `bytesText` in `index.html`.
-    - **18:** a document's code block (`.doc pre`) scrolls sideways.
-    - Times: the running clock on the tiles and the card's page (`elapsed()`, "5m 03s") is not yet the standard's one form ("5 min"); the Inbox's times are (2026-12-09).
+    - **15:** `#meta` is cut at 1024 and 800 pixels; counts and amounts of 1,000 or more have no thousands separator: `measures` (`%d`) in `web.go`, and the hosts' connections and `bytesText` in `index.html`.
+    - Times: the running clock on the card's page (`elapsed()`, "5m 03s") is not yet the standard's one form ("5 min"); the Inbox's times and the tiles' are (2026-12-09).
   - The measures' limits (2026-12-08):
     - The separator measure skips `.doc`, `pre` and `code`, and flags any other number of four or more digits standing alone, a title's included. The card that turns 15 on settles what else to skip.
     - A number wholly behind an ellipsis counts as cut.
