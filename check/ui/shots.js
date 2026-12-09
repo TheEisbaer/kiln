@@ -4,9 +4,11 @@
 //   node check/ui/shots.js <dir> [--on=<n>,<n>,…] <fixture>=<url>[=<card>]…
 //
 // For each engine, fixture, scheme and width it opens the page in a new
-// context and writes <fixture>-<engine>-<scheme>-<width>.png, the whole page,
-// and for a fixture with a card <…>-card.png, the window with the card's page
-// open. A shot fails on an uncaught error of the page, a console error, a
+// context and writes <fixture>-<engine>-<scheme>-<width>.png, the whole page
+// as it opens, on the Inbox; then it clicks the sidebar's item Board and
+// writes <…>-board.png, the whole page with the board; and only then, for a
+// fixture with a card, <…>-card.png, the window with the card's page open
+// over the board. A shot fails on an uncaught error of the page, a console error, a
 // failed request, an answer of 400 or more, the page's banner "offline"
 // shown, and a wait over 30 seconds. After each shot it also measures the
 // rules of docs/ui-standard.md that a browser can judge (measure() below). A
@@ -380,6 +382,15 @@ async function main() {
               shots++;
               console.log("shot " + base + ".png");
               await measured(page, label);
+
+              const boardLabel = label + " board";
+              await within(page.click('[data-go="board"]', { timeout: WAIT }), boardLabel + ": the click on Board");
+              await frames(page, boardLabel + ": the board drawn");
+              if (await offline(page)) say("the page shows itself offline: drawing the board failed");
+              await page.screenshot({ path: path.join(dir, base + "-board.png"), fullPage: true, timeout: WAIT });
+              shots++;
+              console.log("shot " + base + "-board.png");
+              await measured(page, boardLabel);
 
               if (f.card) {
                 label += " card " + f.card;

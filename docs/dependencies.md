@@ -103,3 +103,10 @@ not read by the check command.
 - **Looked at:** A list of patterns of Kiln's own, which would have to be kept up as gitleaks' rules are.
 - **Why this one:** ADR 0050 chose it: it is the common secret scanner, it reads standard input, exits 1 on a hit, and takes the developer's own rules from `GITLEAKS_CONFIG`. Kiln does not pin it.
 - **Licence:** MIT. It is not part of Kiln's programs; the command runs it and Kiln does not ship it.
+
+### Phosphor's icons
+
+- **For:** the page's icons, inlined as path data in `internal/web/index.html`, only those it uses (rule 1 of `docs/ui-standard.md`).
+- **Looked at:** Lucide and Material Symbols Rounded, the mockup's other settings. SF Symbols are excluded by Apple's licence.
+- **Why this one:** the developer chose it in the visual design session of 2026-12-08. It has a regular and a fill weight of each icon, on one 256 grid, each one path with `fill="currentColor"`. It is copied from `github.com/phosphor-icons/core` at commit `2b75f3ad12b420c9504ef05df8d2564a28f8500e` (package `@phosphor-icons/core` 2.1.1), and a later card copies from the same commit.
+- **Licence:** MIT, © 2023 Phosphor Icons. The notice is in the page beside the icons.

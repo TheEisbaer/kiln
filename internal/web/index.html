@@ -3,89 +3,175 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="light dark">
 <title>Kiln</title>
 <link rel="icon" href="data:,">
 <style>
 :root {
-  color-scheme: dark;
-  --bg: #0e1014;
-  --bg-2: #12151a;
-  --surface: #161a20;
-  --tile: #1b2028;
-  --tile-hover: #212733;
-  --line: #262c36;
-  --line-soft: #1f242d;
-  --text: #e7e9ed;
-  --text-2: #b6bcc6;
-  --muted: #858d9a;
-  --faint: #5c6370;
-  --accent: #ec7a43;
-  --accent-ink: #1a0f08;
-  --accent-soft: rgba(236, 122, 67, 0.14);
-  --amber: #f3b23e;
-  --amber-ink: #f6c56a;
-  --amber-soft: rgba(243, 178, 62, 0.12);
-  --amber-line: rgba(243, 178, 62, 0.38);
-  --dot-backlog: #8a93a3;
-  --dot-spec: #a195ff;
-  --dot-implement: #5aa8f5;
-  --dot-review: #3fc7b5;
-  --dot-done: #7cc47a;
-  --add: #8fd48c;
-  --add-soft: rgba(124, 196, 122, 0.10);
-  --del: #f2958b;
-  --del-soft: rgba(240, 110, 100, 0.11);
-  --shadow: 0 1px 0 rgba(255,255,255,0.03) inset, 0 8px 24px rgba(0,0,0,0.28);
-  --panel-shadow: -24px 0 60px rgba(0,0,0,0.5);
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+
+  /* Type: the system font only. Apple's font licence forbids shipping San Francisco;
+     system-ui draws it on a Mac without a font file. */
+  --font: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --text-size: 13px; /* macOS body text */
+  --fs-10: calc(var(--text-size) * 10 / 13);
+  --fs-11: calc(var(--text-size) * 11 / 13);
+  --fs-12: calc(var(--text-size) * 12 / 13);
+  --fs-15: calc(var(--text-size) * 15 / 13);
+  --fs-17: calc(var(--text-size) * 17 / 13);
+
+  /* Shape and size */
+  --radius-window: 26px;  /* macOS 26 and 27 windows with a toolbar */
+  --radius-group: 12px;
+  --radius-tile: 12px;
+  --radius-control: 999px; /* capsule buttons and segmented controls */
+  --sidebar-w: 232px;
+  --toolbar-h: 52px;
+  --inspector-w: 400px;
+  --icon: 16px;
+
+  /* Glass: 0 is solid, 1 the strongest. Only the floating layer uses it. */
+  --glass: 0.6;
+
+  /* Motion: a critically damped spring with a response of 0.35 s, as macOS uses */
+  --spring-duration: 0.512s;
+  --spring: linear(0, 0.023, 0.078, 0.152, 0.235, 0.319, 0.401, 0.478, 0.549, 0.613, 0.669,
+    0.719, 0.762, 0.799, 0.831, 0.859, 0.882, 0.902, 0.918, 0.932, 0.944, 0.953, 0.962, 0.968,
+    0.974, 0.979, 0.982, 0.986, 0.988, 0.99, 0.992, 0.993, 0.995, 0.996, 0.996, 0.997, 0.998,
+    0.998, 0.998, 0.999, 0.999, 1);
+
+  /* Accent: the one the developer set in System Settings › Appearance.
+     Text on it is always white: Safari answers AccentColorText with black. */
+  --accent: AccentColor;
+  --accent-text: #fff;
+
+  /* macOS system colours, light */
+  --red: #ff3b30; --orange: #ff9500; --yellow: #ffcc00; --green: #28cd41;
+  --mint: #00c7be; --teal: #30b0c7; --blue: #007aff; --indigo: #5856d6;
+  --purple: #af52de; --gray: #8e8e93;
+
+  /* Stages */
+  --stage-backlog: var(--gray);
+  --stage-spec: var(--purple);
+  --stage-implement: var(--blue);
+  --stage-review: var(--mint);
+  --stage-done: var(--green);
+
+  /* Surfaces and labels, light */
+  --sidebar-bg: 236, 236, 240; /* r, g, b: glass mixes its own opacity */
+  --toolbar-bg: 255, 255, 255;
+  --content: #ffffff;
+  --content-2: #f5f5f7;
+  --well: #f2f2f5;             /* the board's column bodies */
+  --elevated: #ffffff;
+  --label: rgba(0,0,0,.85);
+  --label-2: rgba(0,0,0,.55);
+  --label-3: rgba(0,0,0,.3);
+  --separator: rgba(0,0,0,.1);
+  --fill: rgba(0,0,0,.05);
+  --fill-2: rgba(0,0,0,.08);
+  --hover: rgba(0,0,0,.04);
+  --seg-on: #ffffff;
+  --shadow-tile: 0 0 0 .5px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
+  --shadow-float: 0 0 0 .5px rgba(0,0,0,.12), 0 12px 40px rgba(0,0,0,.16);
 }
-@media (prefers-color-scheme: light) {
+
+@media (prefers-color-scheme: dark) {
   :root {
-    color-scheme: light;
-    --bg: #f5f3ef;
-    --bg-2: #efece6;
-    --surface: #fbfaf8;
-    --tile: #ffffff;
-    --tile-hover: #fffdfa;
-    --line: #e3dfd7;
-    --line-soft: #ebe8e1;
-    --text: #1c1f25;
-    --text-2: #3e4450;
-    --muted: #6d7380;
-    --faint: #a0a5ad;
-    --accent: #c95a24;
-    --accent-ink: #ffffff;
-    --accent-soft: rgba(201, 90, 36, 0.10);
-    --amber: #c98a0c;
-    --amber-ink: #8a5c00;
-    --amber-soft: rgba(230, 160, 20, 0.12);
-    --amber-line: rgba(201, 138, 12, 0.45);
-    --dot-backlog: #9aa1ad;
-    --dot-spec: #7b6cf0;
-    --dot-implement: #2f86da;
-    --dot-review: #17a493;
-    --dot-done: #4f9d4c;
-    --add: #2b7529;
-    --add-soft: rgba(79, 157, 76, 0.11);
-    --del: #b23a2e;
-    --del-soft: rgba(200, 60, 50, 0.09);
-    --shadow: 0 1px 2px rgba(30, 25, 15, 0.06), 0 4px 14px rgba(30, 25, 15, 0.05);
-    --panel-shadow: -24px 0 60px rgba(30, 25, 15, 0.16);
+    color-scheme: dark;
+    --red: #ff453a; --orange: #ff9f0a; --yellow: #ffd60a; --green: #32d74b;
+    --mint: #63e6e2; --teal: #40c8e0; --blue: #0a84ff; --indigo: #5e5ce6;
+    --purple: #bf5af2; --gray: #98989d;
+    --sidebar-bg: 42, 42, 46;
+    --toolbar-bg: 30, 30, 32;
+    --content: #1e1e20;
+    --content-2: #262628;
+    --well: #262628;
+    --elevated: #2c2c2e;
+    --label: rgba(255,255,255,.88);
+    --label-2: rgba(255,255,255,.55);
+    --label-3: rgba(255,255,255,.28);
+    --separator: rgba(255,255,255,.1);
+    --fill: rgba(255,255,255,.07);
+    --fill-2: rgba(255,255,255,.11);
+    --hover: rgba(255,255,255,.05);
+    --seg-on: rgba(255,255,255,.2);
+    --shadow-tile: 0 0 0 .5px rgba(255,255,255,.08), 0 1px 3px rgba(0,0,0,.4);
+    --shadow-float: 0 0 0 .5px rgba(255,255,255,.12), 0 16px 50px rgba(0,0,0,.55);
   }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --label-2: rgba(0,0,0,.75); --label-3: rgba(0,0,0,.55); --separator: rgba(0,0,0,.35);
+    --shadow-tile: 0 0 0 1px rgba(0,0,0,.45);
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --label-2: rgba(255,255,255,.8); --label-3: rgba(255,255,255,.6); --separator: rgba(255,255,255,.4);
+    --shadow-tile: 0 0 0 1px rgba(255,255,255,.5);
+  }
+}
+
+/* Glass on the floating layer; sheets and dialogs stay at least 80% opaque.
+   Each glass element sets --bg-rgb to its surface, e.g. --bg-rgb: var(--sidebar-bg). */
+.glass {
+  background: rgba(var(--bg-rgb), calc(1 - var(--glass) * .55));
+  backdrop-filter: blur(calc(var(--glass) * 32px)) saturate(calc(1 + var(--glass) * .8));
+  -webkit-backdrop-filter: blur(calc(var(--glass) * 32px)) saturate(calc(1 + var(--glass) * .8));
+}
+.sheet.glass { background: rgba(var(--bg-rgb), max(.8, calc(1 - var(--glass) * .55))); }
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background: rgb(var(--bg-rgb)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --spring-duration: 0s; }
+}
+
+/* Today's screens on the tokens: their old names, until the cards that
+   rebuild them use the tokens' own. */
+:root {
+  --bg: var(--content);
+  --bg-2: var(--well);
+  --surface: var(--content-2);
+  --tile: var(--elevated);
+  --tile-hover: color-mix(in srgb, var(--elevated), var(--label) 4%);
+  --line: var(--separator);
+  --line-soft: var(--separator);
+  --text: var(--label);
+  --text-2: color-mix(in srgb, var(--label) 80%, transparent);
+  --muted: var(--label-2);
+  --faint: var(--label-3);
+  --accent-ink: var(--accent-text);
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --amber: var(--orange);
+  --amber-ink: color-mix(in srgb, var(--orange) 70%, var(--label));
+  --amber-soft: color-mix(in srgb, var(--orange) 12%, transparent);
+  --amber-line: color-mix(in srgb, var(--orange) 40%, transparent);
+  --dot-backlog: var(--stage-backlog);
+  --dot-spec: var(--stage-spec);
+  --dot-implement: var(--stage-implement);
+  --dot-review: var(--stage-review);
+  --dot-done: var(--stage-done);
+  --add: color-mix(in srgb, var(--green) 70%, var(--label));
+  --add-soft: color-mix(in srgb, var(--green) 11%, transparent);
+  --del: color-mix(in srgb, var(--red) 80%, var(--label));
+  --del-soft: color-mix(in srgb, var(--red) 10%, transparent);
+  --shadow: var(--shadow-tile);
+  --panel-shadow: var(--shadow-float);
+  --sans: var(--font);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 body {
-  background: var(--bg);
-  color: var(--text);
-  font: 14px/1.45 var(--sans);
+  font: 400 var(--text-size)/1.3 var(--font);
+  color: var(--label);
   -webkit-font-smoothing: antialiased;
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
+  background: var(--content);
+  overflow: hidden;
 }
 button {
   font: inherit;
@@ -99,10 +185,7 @@ button {
 }
 button:hover { background: var(--tile-hover); border-color: var(--faint); }
 button:active { transform: translateY(1px); }
-button:focus-visible, a:focus-visible, textarea:focus-visible, .tile:focus-visible, .row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
@@ -112,25 +195,85 @@ button.primary {
 button.primary:hover { filter: brightness(1.08); }
 button:disabled { opacity: .55; cursor: default; }
 .mono { font-family: var(--mono); }
+.ico { width: var(--icon); height: var(--icon); flex: none; display: inline-block; vertical-align: -0.2em; }
+.ico svg { width: 100%; height: 100%; display: block; }
+.ter { color: var(--label-3); }
 
-/* Header */
-.top {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 16px 28px;
-  border-bottom: 1px solid var(--line-soft);
-  background: var(--bg);
-  position: sticky;
-  top: 0;
-  z-index: 5;
+/* The frame: the sidebar at the window's left edge, the toolbar across the
+   top, and the content beside them, which scrolls under the toolbar's glass.
+   Only the sidebar and the toolbar are glass (rule 3). */
+.sidebar {
+  --bg-rgb: var(--sidebar-bg);
+  position: fixed; z-index: 6; top: 0; bottom: 0; left: 0; width: var(--sidebar-w);
+  border-right: .5px solid var(--separator);
+  display: flex; flex-direction: column; padding: 14px 10px 10px;
 }
-.brand { display: flex; align-items: center; gap: 10px; }
-.brand svg { display: block; }
-.brand .name { font-weight: 650; font-size: 17px; letter-spacing: .2px; }
-.where { display: flex; flex-direction: column; min-width: 0; flex: 1; padding-left: 14px; border-left: 1px solid var(--line); }
-.where .repo { font-family: var(--mono); font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.where .meta, .brand .version { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toolbar {
+  --bg-rgb: var(--toolbar-bg);
+  position: fixed; z-index: 5; top: 0; right: 0; left: var(--sidebar-w);
+  height: var(--toolbar-h); display: flex; align-items: center; gap: 10px; padding: 0 14px 0 20px;
+  border-bottom: .5px solid var(--separator);
+}
+.content {
+  position: fixed; top: 0; bottom: 0; left: var(--sidebar-w); right: 0;
+  padding-top: var(--toolbar-h);
+  overflow-y: auto; scrollbar-gutter: stable;
+}
+
+/* The sidebar. An item's icon, label and count sit on one top, each with
+   line-height normal, so that they stand on one line in both engines. The
+   parts are in a span that makes no box of its own (display: contents):
+   WebKit then measures only their text, which is half a pixel below the
+   boxes. */
+.sb-group { margin-bottom: 14px; }
+/* Many repos scroll in their own group; the foot with the limits stays in view */
+.sb-group.repos { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; margin: 0 -10px 8px; padding: 0 10px; }
+.sb-head { font-size: var(--fs-11); font-weight: 600; color: var(--label-3); padding: 0 10px 4px; }
+.sb-item {
+  display: flex; align-items: flex-start; gap: 8px; width: 100%; border: 0; background: none; text-align: left;
+  padding: 5px 10px; border-radius: 8px; color: var(--label); line-height: normal; cursor: default;
+}
+.sb-item:hover { background: var(--hover); }
+.sb-item:active { transform: none; }
+.sb-item[aria-current="page"] { background: var(--fill-2); font-weight: 600; }
+.sb-item .sb-in { display: contents; }
+.sb-item .ico { color: var(--accent); }
+.sb-item .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-item .count { flex: none; margin-left: auto; font-size: var(--fs-11); font-weight: 400; color: var(--label-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sb-item .count.hot { color: var(--accent-text); background: var(--accent); border-radius: 999px; padding: 0 7px; font-weight: 600; }
+.sb-foot { flex: none; margin-top: auto; padding: 8px 10px 2px; font-size: var(--fs-11); color: var(--label-2); display: grid; gap: 3px; min-width: 0; }
+.sb-foot .status { display: flex; align-items: center; gap: 6px; color: var(--label); font-weight: 500; }
+.sb-foot .lamp { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex: none; }
+.sb-foot .lamp.paused { background: var(--orange); }
+.limits { display: grid; gap: 6px; margin: 4px 0; }
+.limit { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 3px; }
+.limit .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.limit .n { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.limit .meter { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--fill-2); overflow: hidden; }
+.limit .meter i { display: block; height: 100%; background: var(--label-3); }
+.limit .meter i.full { background: var(--orange); }
+.sb-foot .ter { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The toolbar. The line under the title wraps rather than cut a number;
+   a "·" keeps to the words before it. */
+.tb-title { display: grid; line-height: 1.15; min-width: 0; flex: 0 1 auto; }
+.tb-title b { font-size: var(--fs-15); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-title span { font-size: var(--fs-11); color: var(--label-2); }
+.tb-spacer { flex: 1; }
+.tb-group { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; flex: none; }
+.tb-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 30px; min-width: 30px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--label-2); cursor: default;
+}
+.tb-btn:hover { background: var(--hover); color: var(--label); }
+.tb-btn .ico { width: 18px; height: 18px; }
+.search {
+  display: flex; align-items: center; gap: 6px; height: 30px; width: 200px; flex: none; padding: 0 10px; border-radius: 999px;
+  background: var(--fill); color: var(--label-2);
+}
+.search input { -webkit-appearance: none; appearance: none; border: 0; outline: 0; background: none; flex: 1; min-width: 0; color: var(--label); font: inherit; padding: 0; }
+.search input::-webkit-search-cancel-button { display: none; }
+.search:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 .offline {
   margin: 12px 28px 0;
   padding: 9px 14px;
@@ -215,7 +358,6 @@ button:disabled { opacity: .55; cursor: default; }
 
 /* The board */
 .board {
-  flex: 1;
   display: grid;
   grid-template-columns: repeat(5, minmax(220px, 1fr));
   gap: 16px;
@@ -330,8 +472,8 @@ button:disabled { opacity: .55; cursor: default; }
 @media (prefers-color-scheme: light) { .scrim { background: rgba(40, 30, 20, 0.18); } }
 .scrim.on { opacity: 1; pointer-events: auto; }
 .panel {
-  position: fixed; top: 0; right: 0; bottom: 0;
-  width: min(780px, 100vw);
+  position: fixed; top: var(--toolbar-h); right: 0; bottom: 0;
+  width: min(780px, calc(100vw - var(--sidebar-w)));
   background: var(--bg);
   border-left: 1px solid var(--line);
   box-shadow: var(--panel-shadow);
@@ -350,7 +492,7 @@ button:disabled { opacity: .55; cursor: default; }
 .panel .bar .state { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
 .panel .bar .close { margin-left: auto; padding: 4px 10px; font-size: 18px; line-height: 1; border-color: transparent; background: transparent; color: var(--muted); }
 .panel .bar .close:hover { color: var(--text); background: var(--surface); }
-.panel .body { overflow-y: auto; padding: 22px 28px 60px; flex: 1; }
+.panel .body { overflow-y: auto; scrollbar-gutter: stable; padding: 22px 28px 60px; flex: 1; }
 .panel h1 { font-size: 21px; line-height: 1.3; margin: 0 0 14px; font-weight: 650; overflow-wrap: anywhere; }
 .panel .order { margin: -8px 0 14px; font-size: 12.5px; color: var(--muted); }
 .reason {
@@ -417,7 +559,7 @@ dialog .names { margin: 0 0 14px; color: var(--text); font-size: 13px; }
 .live-run .head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 12.5px; color: var(--text-2); border-bottom: 1px solid var(--line-soft); }
 .live-run .head .mono { color: var(--muted); }
 .live-run .head .elapsed { margin-left: auto; color: var(--accent); font-weight: 600; }
-.log { max-height: 340px; overflow-y: auto; padding: 8px 0; font-size: 12.5px; }
+.log { max-height: 340px; overflow-y: auto; scrollbar-gutter: stable; padding: 8px 0; font-size: 12.5px; }
 .log .item { display: grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 4px 14px; }
 .log .item .at { font-family: var(--mono); color: var(--faint); font-size: 11.5px; padding-top: 1px; }
 .log .item .what { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--text-2); }
@@ -491,14 +633,14 @@ dialog .names { margin: 0 0 14px; color: var(--text); font-size: 13px; }
 .timeline .when { margin-left: auto; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .timeline .why { font-size: 12.5px; color: var(--text-2); margin-top: 2px; overflow-wrap: anywhere; }
 pre.output {
-  margin: 6px 0 0; padding: 8px 10px; max-height: 18em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  margin: 6px 0 0; padding: 8px 10px; max-height: 18em; overflow: auto; scrollbar-gutter: stable; white-space: pre-wrap; overflow-wrap: anywhere;
   font-family: var(--mono); font-size: 11.5px; line-height: 1.45; color: var(--text);
   background: var(--surface); border: 1px solid var(--line-soft); border-radius: 8px;
 }
 .timeline .run { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
 .timeline .reached { margin-top: 2px; }
 .timeline .reached .facts { display: flex; gap: 0 6px; }
-.timeline .reached .fact + .fact::before { content: "· "; color: var(--faint); }
+.timeline .reached .fact:not(:last-child)::after { content: "\00a0·"; color: var(--faint); }
 .timeline .words { font-size: 12.5px; color: var(--text-2); margin-top: 4px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line)); }
 
 /* The dialog */
@@ -542,7 +684,6 @@ button.danger:hover { filter: brightness(1.06); background: var(--del); border-c
 kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
 
 @media (max-width: 900px) {
-  .top { padding: 12px 16px; gap: 12px; }
   .strip { padding: 14px 16px 4px; }
   .measures { padding: 4px 16px 0; }
   .proposals { padding: 6px 16px 4px; }
@@ -555,31 +696,38 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); 
 </style>
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
-      <path d="M4 23V12a9 9 0 0 1 18 0v11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".85"/>
-      <path d="M2.5 23h21" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".85"/>
-      <path d="M13 21c-2.6 0-4-1.7-4-3.7 0-2.3 2-3.3 2.6-5.8 1.9 1.2 2 2.8 1.8 3.9.7-.4 1.3-1.2 1.4-2.1 1.3 1.1 2.2 2.4 2.2 4 0 2-1.4 3.7-4 3.7z" fill="var(--accent)"/>
-    </svg>
-    <span class="name">Kiln</span>
-    <span class="version" id="version"></span>
+<nav id="sidebar" class="sidebar glass" aria-label="Sidebar">
+  <div class="sb-group" id="sb-screens"></div>
+  <div class="sb-group repos" id="sb-repos" hidden></div>
+  <div class="sb-foot">
+    <div class="status" id="state"></div>
+    <div id="limits" class="limits" title="A repo counts each of its cards in spec, implement or review, ready to merge included. The instance counts the cards of every repo that are not yet ready to merge. A card started beyond a limit is queued, and starts by itself once there is room."></div>
+    <div id="version" class="ter"></div>
+    <div id="meta" class="ter"></div>
   </div>
-  <div class="where">
-    <span class="repo" id="repo"></span>
-    <span class="meta" id="meta"></span>
+</nav>
+<header id="toolbar" class="toolbar glass">
+  <div class="tb-title" id="tb-title"></div>
+  <div class="tb-spacer"></div>
+  <div class="tb-group">
+    <button id="new" class="tb-btn" type="button" title="New card (⌘N)" aria-label="New card"></button>
   </div>
-  <button id="new" class="primary" type="button">New card</button>
+  <label class="search" id="search"><input id="q" type="search" placeholder="Search" aria-label="Search cards" autocomplete="off" spellcheck="false"></label>
 </header>
+<main id="content" class="content">
 <div id="paused" class="offline" role="status" hidden></div>
 <div id="merging" class="offline" role="status" hidden></div>
 <div id="offline" class="offline" hidden>the core does not answer; trying again every 2 seconds</div>
 <div id="stale" class="offline" hidden>the core serves another version of this page; reload the page to use it</div>
+<section id="inbox-screen" class="screen" aria-label="Inbox">
 <section id="strip" class="strip" aria-label="What needs you"></section>
 <section id="proposals" class="proposals" aria-label="Proposals" hidden></section>
+</section>
+<section id="board-screen" class="screen" aria-label="Board" hidden>
 <section id="measures" class="measures" aria-label="Measures" title="Over the whole history. An intervention is a move of yours on a card other than writing it, starting it and the first approval of its spec; sending a spec back belongs to that approval. Not counted yet: your approvals of protected paths on the Git host, which the core does not see, and turning automatic merging on, which belongs to no card. A merged card needed a follow-up fix when a later card that you did not drop names it as the card it fixes; a fix you did not name is not counted. Proposals: made by reviews, accepted as cards, dismissed by you."></section>
-<section id="limits" class="measures" aria-label="Limits" title="A repo counts each of its cards in spec, implement or review, ready to merge included. The instance counts the cards of every repo that are not yet ready to merge. A card started beyond a limit is queued, and starts by itself once there is room." hidden></section>
-<main id="board" class="board" aria-label="Board"></main>
+<div id="board" class="board"></div>
+</section>
+</main>
 <div id="scrim" class="scrim"></div>
 <aside id="panel" class="panel" aria-label="Card" aria-hidden="true">
   <div class="bar">
@@ -697,6 +845,73 @@ function el(tag, cls, text) {
   if (cls) e.className = cls;
   if (text !== undefined && text !== null) e.textContent = text;
   return e;
+}
+
+// num writes a number with its thousands separators, "1,048" (rule 15).
+function num(n) { return Number(n).toLocaleString("en-US"); }
+// SEP is the separator between parts of a line: the space before it does not
+// break, so that "·" never starts a line (rule 16).
+const SEP = "\u00a0· ";
+
+// The icons are Phosphor's (https://github.com/phosphor-icons/core), regular
+// and, for a state that wants attention, fill (rule 1 of docs/ui-standard.md),
+// copied as path data from the files of assets/regular and assets/fill at
+// commit 2b75f3ad12b420c9504ef05df8d2564a28f8500e, only those the page uses.
+// Their licence:
+//
+// MIT License
+//
+// Copyright (c) 2023 Phosphor Icons
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+//
+// Kiln's concept: [regular, fill]; Phosphor's name in the comment.
+const ICONS = {
+  // tray
+  inbox: [
+    "M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,16V152h-28.7A15.86,15.86,0,0,0,168,156.69L148.69,176H107.31L88,156.69A15.86,15.86,0,0,0,76.69,152H48V48Zm0,160H48V168H76.69L96,187.31A15.86,15.86,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40Z",
+    "M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,176H48V168H76.69L96,187.32A15.89,15.89,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40Z",
+  ],
+  // kanban
+  board: ["M216,48H40a8,8,0,0,0-8,8V208a16,16,0,0,0,16,16H88a16,16,0,0,0,16-16V160h48v16a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V56A8,8,0,0,0,216,48ZM88,208H48V128H88Zm0-96H48V64H88Zm64,32H104V64h48Zm56,32H168V128h40Zm0-64H168V64h40Z"],
+  // folder-simple
+  repo: ["M216,72H130.67L102.93,51.2a16.12,16.12,0,0,0-9.6-3.2H40A16,16,0,0,0,24,64V200a16,16,0,0,0,16,16H216.89A15.13,15.13,0,0,0,232,200.89V88A16,16,0,0,0,216,72Zm0,128H40V64H93.33L123.2,86.4A8,8,0,0,0,128,88h88Z"],
+  // plus
+  plus: ["M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"],
+  // magnifying-glass
+  search: ["M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"],
+};
+
+// icon is an icon as an inline SVG, filled when asked and when it has a fill.
+function icon(name, filled) {
+  const [regular, fill] = ICONS[name];
+  const box = el("span", "ico");
+  box.setAttribute("aria-hidden", "true");
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 256 256");
+  svg.setAttribute("fill", "currentColor");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", filled && fill ? fill : regular);
+  svg.append(path);
+  box.append(svg);
+  return box;
 }
 
 let skew = 0;           // the core's clock minus this one's, in ms
@@ -924,22 +1139,180 @@ function renderMeasures(m) {
   $("measures").textContent = m.text;
 }
 
-// renderLimits fills the line of the limits above the columns: each repo's
-// cards in progress of its limit and the instance's of its limit, or, with one
-// repo, that repo's alone (ADR 0014).
-let limitsText = null;
-function renderLimits(repos, instance) {
-  let text = "";
-  if (repos.length === 1) {
-    text = "In progress: " + repos[0].in_progress + " of " + repos[0].limit;
-  } else if (repos.length > 1 && instance) {
-    text = "In progress: " + repos.map((r) => r.name + " " + r.in_progress + " of " + r.limit).join(" · ") +
-      " · the instance " + instance.in_progress + " of " + instance.limit + " not yet ready to merge";
+// The view: the screen shown, the repo the board is filtered to, and the
+// search. The screen and the repo are kept in sessionStorage, so that the
+// reload for a new build keeps them; a value that does not parse, or a repo
+// that is gone, gives the Inbox.
+const VIEW_KEY = "kiln-view";
+const view = { screen: "inbox", repo: "", q: "" };
+let lastBoard = null; // the board's last answer, drawn again on a change of the view
+
+function loadView() {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(VIEW_KEY));
+    if (v && v.screen === "board") {
+      view.screen = "board";
+      view.repo = typeof v.repo === "string" ? v.repo : "";
+    }
+  } catch (e) { /* no storage, or no view in it: the Inbox */ }
+}
+function saveView() {
+  try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ screen: view.screen, repo: view.repo })); } catch (e) { /* no storage */ }
+}
+function setView(screen, repo) {
+  view.screen = screen;
+  view.repo = repo;
+  saveView();
+  draw();
+}
+// draw shows the screen of the view and, once the board has answered, draws
+// the board's answer again for it.
+function draw() {
+  $("inbox-screen").hidden = view.screen !== "inbox";
+  $("board-screen").hidden = view.screen !== "board";
+  if (lastBoard) drawBoard(lastBoard);
+}
+
+// matches says whether a card shows for the search: its title holds it, or
+// it is the card's number, with a "#" or without.
+function query() { return view.q.trim().toLowerCase(); }
+function matches(c, q) {
+  if (!q) return true;
+  if ((c.title || "").toLowerCase().includes(q)) return true;
+  const n = q.replace(/^#/, "");
+  return /^\d+$/.test(n) && String(c.id) === n;
+}
+function proposalMatches(p, q) {
+  if (!q) return true;
+  const n = q.replace(/^#/, "");
+  if (/^\d+$/.test(n) && String(p.card) === n) return true;
+  return [p.card_headline, p.headline, p.title, p.text].some((t) => (t || "").toLowerCase().includes(q));
+}
+function onBoard(c) { return (!view.repo || c.repo === view.repo) && matches(c, query()); }
+
+// inboxCount is the rows the Inbox shows: what needs you, what waits for your
+// approval, and the open proposals.
+function inboxCount(b) {
+  return b.cards.filter((c) => needsYou(c) || heldByDrop(c) || c.waits_for === "approval").length + b.proposals.length;
+}
+function inProgress(c) { return c.stage === "spec" || c.stage === "implement" || c.stage === "review"; }
+
+// sbItem is an item of the sidebar: its icon, its label, cut with "…", and
+// its count, which is never cut.
+function sbItem(go, name, filled, label, count, hot, title) {
+  const b = el("button", "sb-item");
+  b.type = "button";
+  b.setAttribute("data-go", go);
+  b.title = title;
+  const current = go === "inbox" ? view.screen === "inbox" : view.screen === "board" && go === (view.repo ? "repo:" + view.repo : "board");
+  if (current) b.setAttribute("aria-current", "page");
+  const lbl = el("span", "lbl");
+  lbl.append(el("bdi", null, label));
+  const parts = el("span", "sb-in");
+  parts.append(icon(name, filled), lbl);
+  if (count !== null) parts.append(el("span", "count" + (hot ? " hot" : ""), num(count)));
+  b.append(parts);
+  return b;
+}
+
+// limitLine is one line of the limits: its label, its figure and a meter.
+function limitLine(label, n, max) {
+  const line = el("div", "limit");
+  const lbl = el("span", "lbl", label);
+  lbl.title = label;
+  const meter = el("div", "meter");
+  const fill = el("i", n >= max ? "full" : "");
+  fill.style.width = (max > 0 ? Math.min(1, n / max) * 100 : n > 0 ? 100 : 0) + "%";
+  meter.append(fill);
+  line.append(lbl, el("span", "n", n > max ? num(n) + ", limit " + num(max) : num(n) + " of " + num(max)), meter);
+  return line;
+}
+
+// The sidebar's parts are built again only when what they show changed, so
+// that hover and focus stay over the polls.
+const sidebarKeys = {};
+function sidebarPart(name, value, render) {
+  const key = JSON.stringify(value);
+  if (sidebarKeys[name] === key) return;
+  sidebarKeys[name] = key;
+  render();
+}
+
+function renderSidebar(b) {
+  const repos = b.repos || [];
+  const n = inboxCount(b);
+  const open = (c) => c.stage !== "done";
+  const current = [view.screen, view.repo];
+  sidebarPart("screens", [n, b.cards.filter(open).length, current], () => {
+    $("sb-screens").replaceChildren(
+      sbItem("inbox", "inbox", n > 0, "Inbox", n > 0 ? n : null, true, "Inbox"),
+      sbItem("board", "board", false, "Board", b.cards.filter(open).length, false, "Board"));
+  });
+  const per = repos.map((r) => [r.name, r.copy, b.cards.filter((c) => c.repo === r.name && open(c)).length]);
+  sidebarPart("repos", [per, current], () => {
+    const box = $("sb-repos");
+    box.hidden = !repos.length;
+    box.replaceChildren();
+    if (!repos.length) return;
+    box.append(el("div", "sb-head", "Repos"));
+    for (const [name, copy, count] of per) box.append(sbItem("repo:" + name, "repo", false, name, count, false, name + SEP + copy));
+  });
+  // A paused instance starts no run; the reason says why.
+  sidebarPart("state", [b.paused], () => {
+    const st = $("state");
+    st.replaceChildren(el("i", "lamp" + (b.paused ? " paused" : "")), el("span", null, b.paused ? "Paused" : "Running"));
+    st.title = b.paused || "";
+  });
+  // The limits: the instance's, then each repo's, the fullest first (ADR 0014).
+  const inst = b.instance_limit;
+  sidebarPart("limits", [inst, repos.map((r) => [r.name, r.in_progress, r.limit])], () => {
+    const share = (r) => (r.limit > 0 ? r.in_progress / r.limit : r.in_progress > 0 ? Infinity : 0);
+    const lines = [];
+    if (inst) lines.push(limitLine("In progress", inst.in_progress, inst.limit));
+    repos.map((r, i) => [r, i]).sort(([a, i], [c, j]) => share(c) - share(a) || i - j)
+      .forEach(([r]) => lines.push(limitLine(r.name, r.in_progress, r.limit)));
+    $("limits").replaceChildren(...lines);
+  });
+  // The version of Kiln that runs, so that an update shows.
+  sidebarPart("version", [b.version, b.build, repos.length ? "" : b.repo], () => {
+    const v = $("version");
+    v.textContent = (b.version ? "Kiln " + b.version.slice(0, 12) : "Kiln, built by hand") + (b.build ? SEP + "build " + b.build.slice(0, 8) : "");
+    v.title = [b.version || "built by hand", b.build ? "build " + b.build : "", repos.length ? "" : "Kiln's copy: " + b.repo].filter(Boolean).join("\n");
+  });
+  const m = b.models;
+  const meta = "instance " + b.instance + " · " + "spec on " + m.spec +
+    " · implement on the model its spec names, else " + m.implement + ", and on " + m.sent_back + " after a send-back" +
+    " · review on " + m.review +
+    " · " + (b.runs === 1 ? "one run at a time" : "up to " + b.runs + " runs at once");
+  sidebarPart("meta", [b.instance, meta], () => {
+    $("meta").textContent = "Instance " + b.instance;
+    $("meta").title = meta;
+  });
+}
+
+// renderToolbar writes the screen's title and its line; the button and the
+// search stay as they are.
+let toolbarKey = null;
+function renderToolbar(b) {
+  let title, line;
+  if (view.screen === "inbox") {
+    const n = inboxCount(b);
+    title = "Inbox";
+    line = n ? num(n) + " waiting for you" : "Nothing waits for you";
+  } else {
+    const m = b.measures;
+    const p = b.cards.filter((c) => (!view.repo || c.repo === view.repo) && inProgress(c)).length;
+    title = view.repo || "Board";
+    line = num(p) + " in progress" + SEP + num(m.merged) + " merged" + SEP +
+      (m.per_merged === null || m.per_merged === undefined ? "–" : m.per_merged.toFixed(2)) + " interventions per merged card";
   }
-  if (text === limitsText) return;
-  limitsText = text;
-  $("limits").textContent = text;
-  $("limits").hidden = !text;
+  const key = JSON.stringify([title, line]);
+  if (key === toolbarKey) return;
+  toolbarKey = key;
+  const t = el("b", null, title);
+  t.dir = "auto";
+  if (view.repo && view.screen === "board") t.title = title;
+  $("tb-title").replaceChildren(t, el("span", null, line));
 }
 
 function tileOf(c) {
@@ -989,23 +1362,24 @@ function renderRepoField(repos) {
 }
 
 function renderBoard(b) {
+  lastBoard = b;
   skew = Date.parse(b.now) - Date.now();
-  // One repo shows Kiln's own copy; more show each repo's name and copy.
+  drawBoard(b);
+}
+
+// drawBoard draws the board's answer for the view.
+function drawBoard(b) {
   const repos = b.repos || [];
   manyRepos = repos.length > 1;
+  // A repo that is gone gives the Inbox.
+  if (view.repo && !repos.some((r) => r.name === view.repo)) {
+    view.screen = "inbox";
+    view.repo = "";
+    saveView();
+    $("inbox-screen").hidden = false;
+    $("board-screen").hidden = true;
+  }
   renderRepoField(repos);
-  const where = repos.length > 1 ? repos.map(r => r.name + " " + r.copy).join(" · ") : b.repo;
-  $("repo").textContent = where;
-  $("repo").title = where;
-  const m = b.models;
-  $("meta").textContent = "instance " + b.instance + " · " + "spec on " + m.spec +
-    " · implement on the model its spec names, else " + m.implement + ", and on " + m.sent_back + " after a send-back" +
-    " · review on " + m.review +
-    " · " + (b.runs === 1 ? "one run at a time" : "up to " + b.runs + " runs at once");
-  $("meta").title = $("meta").textContent;
-  // The version of Kiln that runs, so that an update shows.
-  $("version").textContent = b.version ? b.version.slice(0, 12) : "built by hand";
-  $("version").title = b.version || "";
   // A paused instance starts no run; the reason says why.
   $("paused").hidden = !b.paused;
   $("paused").textContent = b.paused ? "Paused: " + b.paused : "";
@@ -1023,7 +1397,9 @@ function renderBoard(b) {
       t = { el: fresh, key };
       tiles.set(c.id, t);
     }
-    (per[c.stage] || per.backlog).push(t.el);
+    // A tile the view does not show keeps its place in tiles, so that it is
+    // the same element when it shows again.
+    if (onBoard(c)) (per[c.stage] || per.backlog).push(t.el);
   }
   for (const [id, t] of tiles) if (!ids.has(id)) { t.el.remove(); tiles.delete(id); }
   for (const [stage] of STAGES) {
@@ -1032,28 +1408,36 @@ function renderBoard(b) {
     // Only moves what is out of place.
     want.forEach((e, i) => { if (list.children[i] !== e) list.insertBefore(e, list.children[i] || null); });
     while (list.children.length > want.length) list.lastChild.remove();
-    count.textContent = String(want.length);
+    count.textContent = num(want.length);
     empty.hidden = want.length > 0;
   }
   renderStrip(b.cards);
   renderProposals(b.proposals);
   renderMeasures(b.measures);
-  renderLimits(repos, b.instance_limit);
+  renderSidebar(b);
+  renderToolbar(b);
   tickClocks();
   boardSeen = true;
 }
 
 let stripKey = null;
 function renderStrip(cards) {
-  const needs = cards.filter((c) => needsYou(c) || heldByDrop(c));
-  const approvals = cards.filter((c) => c.waits_for === "approval");
-  const key = JSON.stringify([needs.map((c) => [c.id, c.headline, c.reason]), approvals.map((c) => [c.id, c.headline, c.reason])]);
+  const q = query();
+  const allNeeds = cards.filter((c) => needsYou(c) || heldByDrop(c));
+  const allApprovals = cards.filter((c) => c.waits_for === "approval");
+  const needs = allNeeds.filter((c) => matches(c, q));
+  const approvals = allApprovals.filter((c) => matches(c, q));
+  // The search hid every row and every proposal.
+  const proposals = lastBoard ? lastBoard.proposals : [];
+  const hidAll = q && needs.length + approvals.length === 0 && !proposals.some((p) => proposalMatches(p, q)) &&
+    allNeeds.length + allApprovals.length + proposals.length > 0;
+  const key = JSON.stringify([needs.map((c) => [c.id, c.headline, c.reason]), approvals.map((c) => [c.id, c.headline, c.reason]), hidAll]);
   if (key === stripKey) return;
   stripKey = key;
   const strip = $("strip");
   strip.replaceChildren();
   if (!needs.length && !approvals.length) {
-    strip.append(el("div", "quiet", "Nothing waits for you."));
+    strip.append(el("div", "quiet", hidAll ? "No card matches the search." : "Nothing waits for you."));
     return;
   }
   const groups = el("div", "groups");
@@ -1091,8 +1475,10 @@ let proposalsShown = [];          // the open proposals, as the board gave them
 const proposalOpen = new Set();   // the proposals whose text is shown
 const proposalErr = new Map();    // the sentence of a refused move, by proposal
 
-function renderProposals(list) {
-  proposalsShown = list;
+function renderProposals(all) {
+  proposalsShown = all;
+  const q = query();
+  const list = all.filter((p) => proposalMatches(p, q));
   const key = JSON.stringify([list, [...proposalOpen], [...proposalErr]]);
   if (key === proposalsKey) return;
   proposalsKey = key;
@@ -1100,7 +1486,7 @@ function renderProposals(list) {
   part.replaceChildren();
   // A refused move on a proposal that is no longer open is said until the
   // next move.
-  const gone = [...proposalErr].filter(([id]) => !list.some((p) => p.id === id));
+  const gone = [...proposalErr].filter(([id]) => !all.some((p) => p.id === id));
   part.hidden = !list.length && !gone.length;
   if (part.hidden) return;
   const g = el("div", "group");
@@ -2280,6 +2666,31 @@ async function poll() {
 }
 
 buildColumns();
+$("new").append(icon("plus"));
+$("search").prepend(icon("search"));
+loadView();
+draw();
+// A sidebar item opens its screen, a repo's the board filtered to it, drawn
+// at once from the board's last answer.
+$("sidebar").addEventListener("click", (e) => {
+  const item = e.target.closest("[data-go]");
+  if (!item) return;
+  const go = item.getAttribute("data-go");
+  if (go.startsWith("repo:")) setView("board", go.slice(5));
+  else setView(go === "board" ? "board" : "inbox", "");
+});
+// The search filters the cards of both screens as it is typed; Escape
+// empties it.
+$("q").addEventListener("input", () => { view.q = $("q").value; draw(); });
+$("q").addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  e.preventDefault();
+  if (!$("q").value) return;
+  e.stopPropagation();
+  $("q").value = "";
+  view.q = "";
+  draw();
+});
 $("new").addEventListener("click", openDialog);
 $("d-cancel").addEventListener("click", () => $("dialog").close());
 // The dialog gives focus back to "New card" when it closes; no ring is left on it.
@@ -2310,6 +2721,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && openId !== null && !inApprove) closeCard();
   const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
   if (e.key === "n" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openDialog(); }
+  // ⌘N, or Ctrl-N, as the button's title says.
+  if ((e.key === "n" || e.key === "N") && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); openDialog(); }
 });
 setInterval(tickClocks, 1000);
 fromHash();
