@@ -77,6 +77,14 @@ func TestUIServer(t *testing.T) {
 		t.Errorf("GET /: Content-Type is %q", got)
 	}
 
+	for _, path := range []string{"/manifest.webmanifest", "/icon.svg", "/icon-512.png"} {
+		want, wantType, _ := web.Asset(path)
+		resp, body := do("GET", path)
+		if resp.StatusCode != 200 || !bytes.Equal(body, want) || resp.Header.Get("Content-Type") != wantType {
+			t.Errorf("GET %s: %d %q, and the body is web.Asset's: %v", path, resp.StatusCode, resp.Header.Get("Content-Type"), bytes.Equal(body, want))
+		}
+	}
+
 	for path, want := range map[string][]byte{"/api/board": file("board.json"), "/api/cards/35": file("cards/35.json")} {
 		resp, body := do("GET", path)
 		if resp.StatusCode != 200 || !bytes.Equal(body, want) {

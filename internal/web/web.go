@@ -42,6 +42,47 @@ import (
 //go:embed index.html
 var page []byte
 
+//go:embed icon.svg
+var iconSVG []byte
+
+//go:embed icon-512.png
+var iconPNG []byte
+
+// manifest is the web app manifest Safari's Add to Dock reads. It has no
+// theme_color, so that the app's window follows the appearance, and no purpose
+// on its icons.
+const manifest = `{"name": "Kiln", "short_name": "Kiln", "id": "/", "start_url": "/", "scope": "/", "display": "standalone", "icons": [{"src": "/icon.svg", "type": "image/svg+xml", "sizes": "any"}, {"src": "/icon-512.png", "type": "image/png", "sizes": "512x512"}]}`
+
+// assetPaths are the paths of the files the core serves beside the page.
+var assetPaths = []string{"/manifest.webmanifest", "/icon.svg", "/icon-512.png"}
+
+// Asset gives the file the core serves at path beside the page: the manifest
+// and the two icon files, with their Content-Type. ok is false for any other
+// path. The body is the embedded one: the caller does not change it.
+func Asset(path string) (body []byte, contentType string, ok bool) {
+	switch path {
+	case "/manifest.webmanifest":
+		return []byte(manifest), "application/manifest+json", true
+	case "/icon.svg":
+		return iconSVG, "image/svg+xml", true
+	case "/icon-512.png":
+		return iconPNG, "image/png", true
+	}
+	return nil, "", false
+}
+
+// asset serves one of the embedded files. With --page they stay the embedded
+// ones; only the page is read from the file.
+func asset(w http.ResponseWriter, r *http.Request) {
+	body, contentType, ok := Asset(r.URL.Path)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Write(body)
+}
+
 // policy is the embedded page's Content-Security-Policy, computed once.
 var policy = func() string {
 	p, err := policyOf(page)
@@ -52,7 +93,9 @@ var policy = func() string {
 }()
 
 // policyOf is a page's Content-Security-Policy: its one script and its one
-// style, by their hashes, requests to its own origin only, and nothing else.
+// style, by their hashes, requests to its own origin only (connect-src, and
+// manifest-src for the manifest), images from its own origin or a data: URL,
+// and nothing else.
 // A page without a script or a style has none.
 func policyOf(page []byte) (string, error) {
 	hash := func(tag string) (string, error) {
@@ -72,7 +115,7 @@ func policyOf(page []byte) (string, error) {
 		return "", err
 	}
 	return "default-src 'none'; script-src " + script + "; style-src " + style +
-		"; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", nil
+		"; connect-src 'self'; manifest-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", nil
 }
 
 // ReadPage reads a page from a file, for work on the screen (kiln core
@@ -235,6 +278,9 @@ func Handler(s *store.Store, info Info, act *Activity, addr string) (http.Handle
 	h := &handler{store: s, info: info, act: act}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", h.page)
+	for _, p := range assetPaths {
+		mux.HandleFunc("GET "+p, asset)
+	}
 	mux.HandleFunc("GET /api/board", h.board)
 	mux.HandleFunc("GET /api/cards/{id}", h.card)
 	mux.HandleFunc("POST /api/cards", h.create)
