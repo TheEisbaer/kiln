@@ -384,6 +384,8 @@ type (
 		State        string `json:"state"`
 		Made         int64  `json:"made"`
 		Note         string `json:"note"`
+		// At is when the review run that wrote it ended; null when unknown.
+		At *time.Time `json:"at"`
 	}
 	// originJSON is the proposal a card was made from.
 	originJSON struct {
@@ -436,6 +438,8 @@ type (
 		Fixes int64 `json:"fixes"`
 		// WorkItem is the card's work item number, 0 for none.
 		WorkItem int64 `json:"work_item"`
+		// Since is when the card got the state it has; null when unknown.
+		Since *time.Time `json:"since"`
 	}
 	partJSON struct {
 		USD     float64 `json:"usd"`
@@ -679,7 +683,8 @@ func costOf(c *store.CardCost) *costJSON {
 
 func tile(s store.Summary) tileJSON {
 	t := tileJSON{ID: s.ID, Title: title(s.Text), Repo: s.Repo, Headline: headline(title(s.Text)), Stage: s.Stage, WaitsFor: s.WaitsFor, Reason: s.Reason,
-		Dropped: s.Dropped, Merged: s.Merged, Documents: s.Kinds, SendBacks: s.SendBacks, Cost: costOf(s.Cost), Interventions: s.Interventions, Fixes: s.Fixes, WorkItem: s.WorkItem}
+		Dropped: s.Dropped, Merged: s.Merged, Documents: s.Kinds, SendBacks: s.SendBacks, Cost: costOf(s.Cost), Interventions: s.Interventions, Fixes: s.Fixes, WorkItem: s.WorkItem,
+		Since: started(s.Since)}
 	if t.Documents == nil {
 		t.Documents = []string{}
 	}
@@ -710,7 +715,7 @@ func measures(m store.Measures, p store.ProposalCounts) measuresJSON {
 // noticed on.
 func proposal(p store.Proposal, cardHeadline string) proposalJSON {
 	out := proposalJSON{ID: p.ID, Card: p.Card, CardHeadline: cardHeadline, Run: p.Run, Title: p.Title, Headline: headline(p.Title),
-		Text: p.Text, State: "open", Made: p.Made, Note: p.Note}
+		Text: p.Text, State: "open", Made: p.Made, Note: p.Note, At: started(p.At)}
 	switch {
 	case p.Made != 0:
 		out.State = "made"

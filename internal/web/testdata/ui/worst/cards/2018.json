@@ -15,7 +15,7 @@
 "queued_for":[],
 "interventions":1,
 "fixes":2020,
-"work_item":104731,
+"work_item":104731,"since":"2026-11-21T10:05:00Z",
 "text":"Make the inspector hold a branch name, a copy's path, a diff line and a pull request's address that are each far longer than its pane is wide, without scrolling sideways\n\nA long name must wrap, never scroll the pane sideways.\n\n日本語: ブランチ名が長いときは折り返す。\nעברית: שם הענף ארוך מאוד.\nEmoji: 🌿🧪📦",
 "moves":[
 {"action":"done","note":"none"},

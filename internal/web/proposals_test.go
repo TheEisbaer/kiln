@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TheEisbaer/kiln/internal/store"
 )
@@ -47,6 +49,22 @@ func (f *fixture) propose(t *testing.T, card int64, run string, titles ...string
 	}
 }
 
+// runEnd is the time of the entry that ended a run of the card.
+func (f *fixture) runEnd(t *testing.T, card int64, run string) *time.Time {
+	t.Helper()
+	h, err := f.store.History(card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range h {
+		if e.Run == run {
+			return &e.At
+		}
+	}
+	t.Fatalf("card %d has no entry of run %s", card, run)
+	return nil
+}
+
 // decideProposal posts a move on a proposal.
 func (f *fixture) decideProposal(t *testing.T, id int64, body string) map[string]any {
 	t.Helper()
@@ -69,10 +87,11 @@ func TestBoardProposals(t *testing.T) {
 	f.propose(t, card, run, "A leak in bar.go. And more.", "")
 
 	b := decode[boardJSON](t, f.do(t, "GET", "/api/board", ""))
+	at := f.runEnd(t, card, run)
 	want := []proposalJSON{
 		{ID: 1, Card: card, CardHeadline: "The noticed card.", Run: run, Title: "A leak in bar.go. And more.", Headline: "A leak in bar.go.",
-			Text: "The text of A leak in bar.go. And more..", State: "open"},
-		{ID: 2, Card: card, CardHeadline: "The noticed card.", Run: run, Text: "The text of .", State: "open"},
+			Text: "The text of A leak in bar.go. And more..", State: "open", At: at},
+		{ID: 2, Card: card, CardHeadline: "The noticed card.", Run: run, Text: "The text of .", State: "open", At: at},
 	}
 	if !reflect.DeepEqual(b.Proposals, want) {
 		t.Errorf("the board's proposals are %+v, want %+v", b.Proposals, want)
@@ -264,22 +283,54 @@ func TestProposalChecks(t *testing.T) {
 	}
 }
 
-// TestProposalsPage holds the page to its part for the proposals, apart from
-// the strip.
+// TestProposalsPage holds the page to the Inbox's group of proposals, apart
+// from the cards' groups, and to the Inbox before the board's measures.
 func TestProposalsPage(t *testing.T) {
 	page := newFixture(t).do(t, "GET", "/", "").Body.String()
 	for _, want := range []string{
-		`id="proposals"`, `aria-label="Proposals"`, `renderProposals(b.proposals)`, `renderStrip(b.cards)`,
-		`"Make a card"`, `"Dismiss the proposal?"`, `"Why? Optional; the history keeps it."`, `"(no title)"`,
+		`id="inbox-list"`, `aria-label="Inbox"`, `renderInbox(b)`, `proposals: b.proposals`, `"Proposals"`,
+		`"Make a card"`, `"Dismiss"`, `"Dismiss the proposal?"`, `"Why? Optional; the history keeps it."`, `"(no title)"`,
 		`/api/proposals/`, `Proposals: made by reviews, accepted as cards, dismissed by you.`,
+		`"Noticed on #"`, `aria-expanded`, `proposalOpen`, `markdown(p.text)`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %s", want)
 		}
 	}
-	strip, proposals, measures := strings.Index(page, `id="strip"`), strings.Index(page, `id="proposals"`), strings.Index(page, `id="measures"`)
-	if !(strip < proposals && proposals < measures) {
-		t.Errorf("the proposals' part is at %d, not between the strip at %d and the measures at %d", proposals, strip, measures)
+	inbox, list, measures := strings.Index(page, `id="inbox-screen"`), strings.Index(page, `id="inbox-list"`), strings.Index(page, `id="measures"`)
+	if !(inbox < list && list < measures) {
+		t.Errorf("the Inbox's list is at %d, not between the Inbox at %d and the board's measures at %d", list, inbox, measures)
+	}
+}
+
+// TestInboxPage holds the page to the Inbox's groups, their notes, the rows'
+// moves and their bodies, and the banners' words.
+func TestInboxPage(t *testing.T) {
+	page := newFixture(t).do(t, "GET", "/", "").Body.String()
+	for _, want := range []string{
+		`function inboxParts(b)`, `inboxParts(b)`,
+		`"To approve", "A spec is ready. Approving it lets implement start."`,
+		`"Needs you", "Stopped outside the planned approval."`,
+		`"To confirm", "Its predecessor was dropped."`,
+		`"Proposals", "Review noticed these outside a card's change."`,
+		`["Read", "open"], ["Approve", "approve", "main"]`,
+		`["Read", "open"], ["Send to implement", "send-back", "main"]`,
+		`["Look", "open"], ["Publish", "publish", "main"]`,
+		`["Open", "open"]`,
+		`["Start anyway", "start"], ["Drop", "drop", "drop"]`,
+		`"make-card"`, `workItemMore(`, `id="n-work-item"`, `"Approve the spec of #"`,
+		`"Nothing waits for you"`, `"Cards that need your approval or your call show up here."`, `"No card matches the search."`,
+		`"interventions per merged card"`, `id="inbox-said"`, `"The card moved meanwhile: it is in "`,
+		`>Reload now</button>`, `location.reload()`, `The core does not answer.`, `Kiln serves another version of this page.`,
+		`"/api/cards/" + tile.id`, `"/api/cards/" + id + "/decide"`, `"/api/instance/decide"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+	// The count of the sidebar and the toolbar is the Inbox's rows.
+	if !regexp.MustCompile(`function inboxCount\(b\) \{\n\s*const p = inboxParts\(b\);`).MatchString(page) {
+		t.Errorf("inboxCount does not count the rows of inboxParts")
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -172,6 +173,76 @@ func TestBoard(t *testing.T) {
 	}
 }
 
+// TestBoardTimes holds each tile's since, on the board and in the card's
+// answer, to the card's last change, and a proposal's at to the end of the
+// review run that wrote it; each is null when the store does not know it.
+func TestBoardTimes(t *testing.T) {
+	f := newFixture(t)
+	last := func(id int64) time.Time {
+		t.Helper()
+		h, err := f.store.History(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h[len(h)-1].At
+	}
+	sinceOf := func(id int64) (onBoard, inCard *time.Time) {
+		t.Helper()
+		for _, c := range decode[boardJSON](t, f.do(t, "GET", "/api/board", "")).Cards {
+			if c.ID == id {
+				onBoard = c.Since
+			}
+		}
+		return onBoard, decode[cardJSON](t, f.do(t, "GET", fmt.Sprintf("/api/cards/%d", id), "")).Since
+	}
+	id := f.card(t, "Written, then moved", store.State{Stage: store.Spec, WaitsFor: store.Run})
+	written := last(id)
+	if b, c := sinceOf(id); b == nil || c == nil || !b.Equal(written) || !c.Equal(written) {
+		t.Errorf("a card moved to spec is since %v on the board and %v in its answer, want %v", b, c, written)
+	}
+	if _, err := f.store.Move(id, store.State{Stage: store.Spec, WaitsFor: store.Approval}, store.CauseRule); err != nil {
+		t.Fatal(err)
+	}
+	moved := last(id)
+	if b, c := sinceOf(id); b == nil || c == nil || !b.Equal(moved) || !c.Equal(moved) || !moved.After(written) {
+		t.Errorf("a card moved again is since %v on the board and %v in its answer, want %v, after %v", b, c, moved, written)
+	}
+
+	// A review run's proposals carry the time of the entry that ended it.
+	card, run := f.reviewed(t, "The noticed card")
+	f.propose(t, card, run, "A leak")
+	// A proposal whose run has no entry has no time.
+	f.propose(t, card, "a-run-without-an-end", "Another")
+	b := decode[boardJSON](t, f.do(t, "GET", "/api/board", ""))
+	if len(b.Proposals) != 2 {
+		t.Fatalf("the proposals: %+v", b.Proposals)
+	}
+	if end := f.runEnd(t, card, run); b.Proposals[0].At == nil || !b.Proposals[0].At.Equal(*end) {
+		t.Errorf("the proposal is at %v, want the end of its run, %v", b.Proposals[0].At, end)
+	}
+	if b.Proposals[1].At != nil {
+		t.Errorf("a proposal of a run with no entry is at %v, want null", b.Proposals[1].At)
+	}
+
+	// A card whose since the store does not have, or cannot read, has none.
+	db, err := sql.Open("sqlite3", f.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, since := range []any{nil, "not a time"} {
+		if _, err := db.Exec(`UPDATE cards SET since = ? WHERE id = ?`, since, id); err != nil {
+			t.Fatal(err)
+		}
+		if b, c := sinceOf(id); b != nil || c != nil {
+			t.Errorf("with since %v, the card is since %v on the board and %v in its answer, want null", since, b, c)
+		}
+	}
+	if w := f.do(t, "GET", "/api/board", ""); !strings.Contains(w.Body.String(), `"since":null`) {
+		t.Errorf("the board does not say since null: %s", w.Body)
+	}
+}
+
 // TestSendBacks checks that the board and the card's page carry the card's
 // number of send-backs, and the board the model of an implement run after a
 // send-back.
@@ -222,7 +293,7 @@ func TestBoardPaused(t *testing.T) {
 	if b := decode[boardJSON](t, f.do(t, "GET", "/api/board", "")); b.Paused != "" {
 		t.Errorf("after the pause the board says %q", b.Paused)
 	}
-	for _, want := range []string{`<div id="paused" class="offline" role="status" hidden></div>`, `"Paused: " + b.paused`} {
+	for _, want := range []string{`<div id="paused" class="banner" role="status" hidden></div>`, `"The instance is paused."`, `sentence(paused)`, `renderPaused(b.paused)`} {
 		if !strings.Contains(string(page), want) {
 			t.Errorf("the page lacks %s", want)
 		}
@@ -1094,7 +1165,7 @@ func TestBoardMerging(t *testing.T) {
 		t.Errorf("after turning merging on the board says merging_off %s, want null", got)
 	}
 	body := f.do(t, "GET", "/", "").Body.String()
-	for _, want := range []string{`<div id="merging" class="offline" role="status" hidden>`, "Turn automatic merging on", "tries that update again"} {
+	for _, want := range []string{`<div id="merging" class="infobar warn" role="status" hidden>`, "Automatic merging is off.", "Turn automatic merging on", "tries that update again"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %s", want)
 		}

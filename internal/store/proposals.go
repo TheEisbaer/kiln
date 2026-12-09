@@ -23,6 +23,9 @@ type Proposal struct {
 	Made      int64
 	Dismissed bool
 	Note      string
+	// At is when the review run that wrote it ended: the at of that run's
+	// entry, written in the same transaction; the zero time when unknown.
+	At time.Time
 }
 
 // Open says whether the developer has not acted on the proposal yet.
@@ -57,7 +60,8 @@ func writeProposals(tx *sql.Tx, card int64, run string, ps []Proposal) error {
 	return nil
 }
 
-const proposalSelect = `SELECT id, card, run, number, title, text, made, dismissed FROM proposals`
+const proposalSelect = `SELECT id, card, run, number, title, text, made, dismissed,
+	(SELECT min(at) FROM entries WHERE entries.run = proposals.run) FROM proposals`
 
 // scanner is a row or rows.
 type scanner interface{ Scan(dest ...any) error }
@@ -65,10 +69,14 @@ type scanner interface{ Scan(dest ...any) error }
 func scanProposal(r scanner) (Proposal, error) {
 	var p Proposal
 	var made sql.NullInt64
-	var dismissed sql.NullString
-	err := r.Scan(&p.ID, &p.Card, &p.Run, &p.Number, &p.Title, &p.Text, &made, &dismissed)
+	var dismissed, at sql.NullString
+	err := r.Scan(&p.ID, &p.Card, &p.Run, &p.Number, &p.Title, &p.Text, &made, &dismissed, &at)
+	if err != nil {
+		return p, err
+	}
 	p.Made, p.Dismissed, p.Note = made.Int64, dismissed.Valid, dismissed.String
-	return p, err
+	p.At = timeOf(at)
+	return p, nil
 }
 
 func readProposal(q querier, id int64) (Proposal, error) {

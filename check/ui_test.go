@@ -268,7 +268,7 @@ func TestUIMeasures(t *testing.T) {
 			}
 		}
 	}
-	for _, control := range []string{"ok-names", "ok-diff", `"Inside ↗"`} {
+	for _, control := range []string{"ok-names", "ok-diff", "ok-bits", `"Inside ↗"`} {
 		for _, line := range strings.Split(got, "\n") {
 			if strings.Contains(line, "rule ") && strings.Contains(line, control) {
 				t.Errorf("a control was reported: %s", line)

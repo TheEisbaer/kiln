@@ -102,6 +102,9 @@ type Card struct {
 	// Origin is the card it was split off from, 0 for none: a later card
 	// posted by the approval of that card's spec (ADR 0010).
 	Origin int64
+	// Since is when the card got the state it has (cards.since); the zero
+	// time when the store does not know it.
+	Since time.Time
 }
 
 // MaxSendBacks is the most send-backs the rule makes on a card; at that
@@ -837,6 +840,7 @@ func (s *Store) change(e edit) (Card, error) {
 			return Card{}, err
 		}
 		card.ID = id
+		card.Since = timeOf(sql.NullString{String: at, Valid: true})
 	} else {
 		if card.State == to && e.end == nil && !e.always {
 			return card, nil
@@ -849,6 +853,8 @@ func (s *Store) change(e edit) (Card, error) {
 		} else if _, err := tx.Exec(`UPDATE cards SET stage = ?, waits_for = ?, since = ? WHERE id = ?`,
 			final.Stage, final.WaitsFor, at, id); err != nil {
 			return Card{}, err
+		} else {
+			card.Since = timeOf(sql.NullString{String: at, Valid: true})
 		}
 	}
 	card.State = final
@@ -1404,11 +1410,27 @@ func readRun(q querier, id string) (RunRow, error) {
 func readCard(q querier, id int64) (Card, error) {
 	c := Card{ID: id}
 	var workItem, origin sql.NullInt64
-	err := q.QueryRow(`SELECT text, repo, stage, waits_for, send_backs, work_item, origin FROM cards WHERE id = ?`, id).
-		Scan(&c.Text, &c.Repo, &c.Stage, &c.WaitsFor, &c.SendBacks, &workItem, &origin)
+	var since sql.NullString
+	err := q.QueryRow(`SELECT text, repo, stage, waits_for, send_backs, work_item, origin, since FROM cards WHERE id = ?`, id).
+		Scan(&c.Text, &c.Repo, &c.Stage, &c.WaitsFor, &c.SendBacks, &workItem, &origin, &since)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Card{}, fmt.Errorf("%w %d: %w", ErrNoCard, id, err)
 	}
+	if err != nil {
+		return c, err
+	}
 	c.WorkItem, c.Origin = workItem.Int64, origin.Int64
-	return c, err
+	c.Since = timeOf(since)
+	return c, nil
+}
+
+// timeOf reads a time the store keeps as text for showing it: NULL, and a
+// text that does not parse, give the zero time, the time not known. The
+// moves that order cards by since read it themselves and say a bad one.
+func timeOf(t sql.NullString) time.Time {
+	at, err := time.Parse(time.RFC3339Nano, t.String)
+	if !t.Valid || err != nil {
+		return time.Time{}
+	}
+	return at
 }

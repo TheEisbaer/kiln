@@ -5,7 +5,8 @@
 //
 // For each engine, fixture, scheme and width it opens the page in a new
 // context and writes <fixture>-<engine>-<scheme>-<width>.png, the whole page
-// as it opens, on the Inbox; then it clicks the sidebar's item Board and
+// as it opens, on the Inbox, with the window grown to the content's height
+// so that the whole Inbox is in it; then it clicks the sidebar's item Board and
 // writes <…>-board.png, the whole page with the board; and only then, for a
 // fixture with a card, <…>-card.png, the window with the card's page open
 // over the board. A shot fails on an uncaught error of the page, a console error, a
@@ -252,12 +253,22 @@ function measure() {
       }
     }
   }
+  // A "·" of ::before in the strip that its parent's clip-path: inset(…)
+  // cuts off at the left is not shown.
+  const clipLeft = (box) => {
+    const m = /^inset\(([^)]*?)(?:\s+round\b[^)]*)?\)$/.exec(getComputedStyle(box).clipPath || "");
+    if (!m) return 0;
+    const v = m[1].trim().split(/\s+/);
+    return parseFloat(v.length === 4 ? v[3] : v.length >= 2 ? v[1] : v[0]) || 0;
+  };
   for (const el of all) {
     const c = getComputedStyle(el, "::before").content;
     if (!c || !c.includes("·") || !visible(el)) continue;
     const prev = el.previousElementSibling;
     if (!prev || !visible(prev)) continue;
     const a = el.getClientRects()[0];
+    const clip = clipLeft(el.parentElement);
+    if (clip && a.left - el.parentElement.getBoundingClientRect().left < clip) continue;
     const pr = prev.getClientRects();
     const b = pr[pr.length - 1];
     if (a.top >= b.bottom - 1) add(16, el, '"·" of ::before starts a line', "top " + Math.round(a.top) + " below " + Math.round(b.bottom));
@@ -378,10 +389,21 @@ async function main() {
               await within(board, label + ": the board's answer");
               await frames(page, label + ": the board drawn");
               if (await offline(page)) say("the page shows itself offline: drawing the board failed");
+              await measured(page, label);
+              // The content scrolls inside the window, so a shot of the whole
+              // page is the window: it grows to the content for the shot.
+              const tall = await page.evaluate(() => document.getElementById("content").scrollHeight);
+              if (tall > HEIGHT) {
+                await page.setViewportSize({ width, height: tall });
+                await frames(page, label + ": the window grown");
+              }
               await page.screenshot({ path: path.join(dir, base + ".png"), fullPage: true, timeout: WAIT });
               shots++;
               console.log("shot " + base + ".png");
-              await measured(page, label);
+              if (tall > HEIGHT) {
+                await page.setViewportSize({ width, height: HEIGHT });
+                await frames(page, label + ": the window back");
+              }
 
               const boardLabel = label + " board";
               await within(page.click('[data-go="board"]', { timeout: WAIT }), boardLabel + ": the click on Board");
