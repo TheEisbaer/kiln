@@ -232,17 +232,19 @@ func (s *Store) Board() ([]Summary, error) {
 
 	var out []Summary
 	at := map[int64]int{} // a card's index in out
-	rows, err := tx.Query(`SELECT id, text, repo, stage, waits_for, send_backs, fixes, work_item FROM cards ORDER BY id`)
+	rows, err := tx.Query(`SELECT id, text, repo, stage, waits_for, send_backs, fixes, work_item, since FROM cards ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var c Card
 		var fixes, workItem sql.NullInt64
-		if err := rows.Scan(&c.ID, &c.Text, &c.Repo, &c.Stage, &c.WaitsFor, &c.SendBacks, &fixes, &workItem); err != nil {
+		var since sql.NullString
+		if err := rows.Scan(&c.ID, &c.Text, &c.Repo, &c.Stage, &c.WaitsFor, &c.SendBacks, &fixes, &workItem, &since); err != nil {
 			rows.Close()
 			return nil, err
 		}
+		c.Since = timeOf(since)
 		c.WorkItem = workItem.Int64
 		at[c.ID] = len(out)
 		out = append(out, Summary{Card: c, Fixes: fixes.Int64})

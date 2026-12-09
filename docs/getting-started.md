@@ -318,7 +318,7 @@ echo "Kiln is up"
 On the screen:
 
 1. Write a small card for your repo, such as "Add one sentence to the README that says what the repo is for." Pick your repo and post the card. It starts at once: its tile moves to Spec, and the core prints the spec run.
-2. When the spec run ends, the card waits for you under "needs you". Open it and read the spec. If it is right, approve it, with the work item number when your repo needs one. Otherwise send it back with a note.
+2. When the spec run ends, the card waits for you in the Inbox, under "To approve". Open it and read the spec. If it is right, approve it, with the work item number when your repo needs one. Otherwise send it back with a note.
 3. Implement and review then run by themselves, one after the other. The tile shows the stage it is in.
 4. When the review passes, Kiln publishes the card with your publish command, and the card waits for the Git host. Its page has the pull request's address. Open it there, and let your team review, approve and merge it as any pull request.
 5. A comment of a reviewer, or a failed check, brings the card back under "needs you" with what was said. Once the pull request has merged, Kiln sees it in `main` and the card is done.

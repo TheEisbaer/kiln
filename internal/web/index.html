@@ -274,87 +274,102 @@ button:disabled { opacity: .55; cursor: default; }
 .search input { -webkit-appearance: none; appearance: none; border: 0; outline: 0; background: none; flex: 1; min-width: 0; color: var(--label); font: inherit; padding: 0; }
 .search input::-webkit-search-cancel-button { display: none; }
 .search:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
-.offline {
-  margin: 12px 28px 0;
-  padding: 9px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+/* The banners stand before both screens: on the Inbox with its width and
+   centring, on the board at the left. */
+.banners { display: grid; gap: 10px; padding: 18px 28px 0; }
+.banners:not(:has(> :not([hidden]))) { display: none; }
+.inbox-wrap .banners { padding: 18px 24px 0; }
+.inbox-wrap .banners > * { width: 100%; max-width: 860px; margin: 0 auto; }
+.content:not(.inbox-wrap) .banners > * { width: min(860px, 100%); }
+.banner, .infobar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-radius: var(--radius-group); color: var(--label);
 }
-.offline::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); animation: blink 1.4s ease-in-out infinite; }
-@keyframes blink { 50% { opacity: .25; } }
-#merging { flex-wrap: wrap; }
-#merging .note, #merging .err { font-size: 12.5px; }
-#merging .note { color: var(--muted); }
-#merging .err { color: var(--amber-ink); }
-
-/* The measures */
-.measures { padding: 4px 28px 0; color: var(--muted); font-size: 12px; }
-
-/* The strip */
-.strip { padding: 18px 28px 6px; }
-.strip .quiet { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
-.strip .quiet::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--dot-done); opacity: .8; }
-.strip .groups { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
-.group h2 {
-  margin: 0 0 8px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.banner {
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--orange) 14%, var(--content));
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--orange) 40%, transparent);
 }
-.group h2 .n { color: var(--faint); font-weight: 500; }
-.group.needs h2 { color: var(--amber-ink); }
-.rows { display: flex; flex-direction: column; gap: 6px; }
+.banner .ico { color: var(--orange); width: 18px; height: 18px; }
+.banner > div, .infobar > div { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.banner > button, .infobar > button { margin-left: auto; }
+.infobar { padding: 9px 14px; font-size: var(--fs-12); }
+.infobar .ico { width: 18px; height: 18px; }
+.infobar.warn { background: color-mix(in srgb, var(--orange) 13%, var(--content)); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--orange) 40%, transparent); }
+.infobar.warn .ico { color: var(--orange); }
+.infobar.bad { background: color-mix(in srgb, var(--red) 11%, var(--content)); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--red) 35%, transparent); }
+.infobar.bad .ico { color: var(--red); }
+.infobar.info { background: color-mix(in srgb, var(--accent) 10%, var(--content)); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--accent) 30%, transparent); }
+.infobar.info .ico { color: var(--accent); }
+.banners .sec, .inbox .sec { color: var(--label-2); }
+#merging .err { flex: 1 0 100%; color: var(--amber-ink); }
+
+/* The board's measures */
+#measures { padding: 4px 28px 0; color: var(--muted); font-size: 12px; }
+
+/* A small button in a row or a banner: gray, its main action with accent
+   text (rule 4), a drop with red text. */
+.small-btn {
+  padding: 3px 11px; border: 0; border-radius: var(--radius-control); background: var(--fill-2);
+  font-size: var(--fs-12); line-height: 16px; white-space: nowrap; color: var(--label);
+}
+.small-btn:hover { background: color-mix(in srgb, var(--fill-2), var(--label) 6%); }
+.small-btn.main { color: var(--accent); font-weight: 500; }
+.small-btn.drop { color: var(--red); }
+
+/* The Inbox: inset grouped lists, as in System Settings */
+.content.inbox-wrap { background: #f5f5f7; }
+#inbox-screen { padding: 18px 24px 32px; }
+.inbox { max-width: 860px; margin: 0 auto; }
+.inbox > .infobar { margin: 0 0 16px; }
+.group-head { display: flex; align-items: baseline; gap: 8px; margin: 22px 4px 7px; min-width: 0; }
+.inbox-list > .group-head:first-child { margin-top: 0; }
+.group-head h2 { font-size: var(--text-size); font-weight: 600; margin: 0; flex: none; }
+.group-head .sec { font-size: var(--fs-11); min-width: 0; }
+.group { border-radius: var(--radius-group); overflow: hidden; background: #fff; box-shadow: 0 0 0 .5px rgba(0,0,0,.1), 0 1px 2px rgba(0,0,0,.04); }
+@media (prefers-color-scheme: dark) {
+  .content.inbox-wrap { background: var(--content); }
+  .group { background: var(--content-2); box-shadow: inset 0 0 0 .5px var(--separator); }
+}
 .row {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 10px;
-  align-items: baseline;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
-  border-left: 3px solid var(--accent);
-  cursor: pointer;
-  transition: background .15s;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 10px 14px; position: relative; cursor: default;
 }
-.row:hover { background: var(--tile-hover); }
-.group.needs .row { border-left-color: var(--amber); background: var(--amber-soft); border-color: var(--amber-line); border-left-color: var(--amber); }
-.row .id { font-family: var(--mono); font-size: 12px; color: var(--muted); }
-.row .t { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row .why { grid-column: 2; font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.group.needs .row .why { color: var(--amber-ink); }
-
-/* The proposals: apart from "needs you", which does not count them */
-.proposals { padding: 6px 28px 6px; }
-.prop {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 10px;
-  align-items: center;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
-  border-left: 3px solid var(--line);
-}
-.prop .from { font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.prop .from .id { font-family: var(--mono); }
-.prop .t { font-weight: 550; overflow-wrap: anywhere; }
-.prop .acts { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; }
-.prop .acts button { padding: 4px 10px; font-size: 12.5px; }
-.prop .md, .prop .err { grid-column: 1 / -1; }
-.prop .err, .prop.err { color: var(--amber-ink); font-size: 12.5px; }
+.row + .row::before { content: ""; position: absolute; top: 0; right: 0; left: 46px; border-top: .5px solid var(--separator); }
+.row:hover { background: var(--hover); }
+.row .lead { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; color: #fff; }
+.row .lead .ico { width: 15px; height: 15px; }
+.lead.purple { background: var(--purple); }
+.lead.indigo { background: var(--indigo); }
+.lead.accent { background: var(--accent); }
+.lead.orange { background: var(--orange); }
+.lead.gray { background: var(--gray); }
+.lead.yellow { background: var(--yellow); }
+.row .main { min-width: 0; display: grid; gap: 2px; }
+.row .title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .sub { font-size: var(--fs-11); color: var(--label-2); display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.row .sub > .chip { flex: none; }
+.row .acts { display: flex; gap: 6px; flex: none; }
+.row .text { grid-column: 2 / -1; font-size: var(--fs-12); color: var(--label-2); overflow-wrap: anywhere; }
+.row .text p { margin: 0 0 .4em; }
+.row .text code { font-family: var(--mono); font-size: var(--fs-11); }
+.row .prop-err, .group > .prop-err { grid-column: 2 / -1; font-size: var(--fs-12); color: var(--amber-ink); }
+.group > .prop-err { padding: 8px 14px 8px 52px; }
+.row a { color: var(--accent); text-decoration: none; }
+.row a:hover { text-decoration: underline; }
+/* Each part carries its "·" in front; a part that starts a line has it in the
+   strip clipped off left of the box (rule 16). */
+.bits { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; margin-left: -13px; clip-path: inset(0 0 0 13px); }
+.bits > span { position: relative; padding-left: 13px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bits > span::before { content: "·"; position: absolute; left: 0; width: 13px; text-align: center; }
+.bits > .when { flex: none; }
+.bits > .why { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.chip { display: inline-flex; align-items: center; font-size: var(--fs-11); padding: 0 6px; line-height: 16px; border-radius: 5px; background: var(--fill); color: var(--label-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.inbox .empty { display: grid; place-items: center; gap: 6px; text-align: center; padding: 80px 20px; color: var(--label-2); }
+.inbox .empty .ico { width: 44px; height: 44px; color: var(--label-3); }
+.inbox .empty b { color: var(--label); font-size: var(--fs-15); }
+.inbox .measures { display: flex; flex-wrap: wrap; gap: 4px 18px; justify-content: center; margin-top: 26px; font-size: var(--fs-11); color: var(--label-2); }
+.inbox .measures > span { white-space: nowrap; }
+.inbox .measures b { color: var(--label); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* The board */
 .board {
@@ -684,9 +699,8 @@ button.danger:hover { filter: brightness(1.06); background: var(--del); border-c
 kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
 
 @media (max-width: 900px) {
-  .strip { padding: 14px 16px 4px; }
-  .measures { padding: 4px 16px 0; }
-  .proposals { padding: 6px 16px 4px; }
+  .banners { padding: 14px 16px 0; }
+  #measures { padding: 4px 16px 0; }
   .board { padding: 14px 16px 24px; grid-template-columns: repeat(5, minmax(230px, 1fr)); }
   .panel .body { padding: 18px 18px 48px; }
 }
@@ -715,13 +729,17 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); 
   <label class="search" id="search"><input id="q" type="search" placeholder="Search" aria-label="Search cards" autocomplete="off" spellcheck="false"></label>
 </header>
 <main id="content" class="content">
-<div id="paused" class="offline" role="status" hidden></div>
-<div id="merging" class="offline" role="status" hidden></div>
-<div id="offline" class="offline" hidden>the core does not answer; trying again every 2 seconds</div>
-<div id="stale" class="offline" hidden>the core serves another version of this page; reload the page to use it</div>
+<div id="banners" class="banners">
+<div id="paused" class="banner" role="status" hidden></div>
+<div id="merging" class="infobar warn" role="status" hidden></div>
+<div id="offline" class="infobar bad" role="status" hidden><div><b>The core does not answer.</b> <span class="sec">Trying again every 2 seconds.</span></div></div>
+<div id="stale" class="infobar info" role="status" hidden><div><b>Kiln serves another version of this page.</b> <span class="sec">This window shows the version before.</span></div><button type="button" class="small-btn" id="reload">Reload now</button></div>
+</div>
 <section id="inbox-screen" class="screen" aria-label="Inbox">
-<section id="strip" class="strip" aria-label="What needs you"></section>
-<section id="proposals" class="proposals" aria-label="Proposals" hidden></section>
+<div class="inbox">
+<div id="inbox-said" class="infobar warn" role="status" hidden></div>
+<div id="inbox-list" class="inbox-list"></div>
+</div>
 </section>
 <section id="board-screen" class="screen" aria-label="Board" hidden>
 <section id="measures" class="measures" aria-label="Measures" title="Over the whole history. An intervention is a move of yours on a card other than writing it, starting it and the first approval of its spec; sending a spec back belongs to that approval. Not counted yet: your approvals of protected paths on the Git host, which the core does not see, and turning automatic merging on, which belongs to no card. A merged card needed a follow-up fix when a later card that you did not drop names it as the card it fixes; a fix you did not name is not counted. Proposals: made by reviews, accepted as cards, dismissed by you."></section>
@@ -780,6 +798,10 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); 
     <p id="n-what"></p>
     <label for="n-text" id="n-label">What should change?</label>
     <textarea id="n-text" spellcheck="true"></textarea>
+    <div class="after" id="n-work-item-row" hidden>
+      <label for="n-work-item">Work item (optional)</label>
+      <input type="text" id="n-work-item" placeholder="1234" autocomplete="off" spellcheck="false">
+    </div>
     <div class="act">
       <span class="hint" id="n-hint"></span>
       <button type="button" id="n-cancel">Cancel</button>
@@ -896,6 +918,27 @@ const ICONS = {
   plus: ["M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"],
   // magnifying-glass
   search: ["M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"],
+  // file-text
+  spec: ["M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z"],
+  // chat-circle-text
+  comment: ["M168,112a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,112Zm-8,24H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm72-8A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-16,0A88,88,0,1,0,51.81,172.06a8,8,0,0,1,.66,6.54L40,216,77.4,203.53a7.85,7.85,0,0,1,2.53-.42,8,8,0,0,1,4,1.08A88,88,0,0,0,216,128Z"],
+  // upload-simple
+  publish: ["M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0ZM93.66,77.66,120,51.31V144a8,8,0,0,0,16,0V51.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,77.66Z"],
+  // warning
+  warning: [
+    "M236.8,188.09,149.35,36.22h0a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM222.93,203.8a8.5,8.5,0,0,1-7.48,4.2H40.55a8.5,8.5,0,0,1-7.48-4.2,7.59,7.59,0,0,1,0-7.72L120.52,44.21a8.75,8.75,0,0,1,15,0l87.45,151.87A7.59,7.59,0,0,1,222.93,203.8ZM120,144V104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,180Z",
+    "M236.8,188.09,149.35,36.22h0a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM120,104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm8,88a12,12,0,1,1,12-12A12,12,0,0,1,128,192Z",
+  ],
+  // link-break
+  unlinked: ["M198.63,57.37a32,32,0,0,0-45.19-.06L141.79,69.52a8,8,0,0,1-11.58-11l11.72-12.29a1.59,1.59,0,0,1,.13-.13,48,48,0,0,1,67.88,67.88,1.59,1.59,0,0,1-.13.13l-12.29,11.72a8,8,0,0,1-11-11.58l12.21-11.65A32,32,0,0,0,198.63,57.37ZM114.21,186.48l-11.65,12.21a32,32,0,0,1-45.25-45.25l12.21-11.65a8,8,0,0,0-11-11.58L46.19,141.93a1.59,1.59,0,0,0-.13.13,48,48,0,0,0,67.88,67.88,1.59,1.59,0,0,0,.13-.13l11.72-12.29a8,8,0,1,0-11.58-11ZM216,152H192a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16ZM40,104H64a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16Zm120,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V192A8,8,0,0,0,160,184ZM96,72a8,8,0,0,0,8-8V40a8,8,0,0,0-16,0V64A8,8,0,0,0,96,72Z"],
+  // lightbulb
+  proposal: ["M176,232a8,8,0,0,1-8,8H88a8,8,0,0,1,0-16h80A8,8,0,0,1,176,232Zm40-128a87.55,87.55,0,0,1-33.64,69.21A16.24,16.24,0,0,0,176,186v6a16,16,0,0,1-16,16H96a16,16,0,0,1-16-16v-6a16,16,0,0,0-6.23-12.66A87.59,87.59,0,0,1,40,104.49C39.74,56.83,78.26,17.14,125.88,16A88,88,0,0,1,216,104Zm-16,0a72,72,0,0,0-73.74-72c-39,.92-70.47,33.39-70.26,72.39a71.65,71.65,0,0,0,27.64,56.3A32,32,0,0,1,96,186v6h64v-6a32.15,32.15,0,0,1,12.47-25.35A71.65,71.65,0,0,0,200,104Zm-16.11-9.34a57.6,57.6,0,0,0-46.56-46.55,8,8,0,0,0-2.66,15.78c16.57,2.79,30.63,16.85,33.44,33.45A8,8,0,0,0,176,104a9,9,0,0,0,1.35-.11A8,8,0,0,0,183.89,94.66Z"],
+  // check-circle
+  check: ["M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"],
+  // git-merge
+  merge: ["M208,112a32.05,32.05,0,0,0-30.69,23l-42.21-6a8,8,0,0,1-4.95-2.71L94.43,84.55A32,32,0,1,0,72,87v82a32,32,0,1,0,16,0V101.63l30,35a24,24,0,0,0,14.83,8.14l44,6.28A32,32,0,1,0,208,112ZM64,56A16,16,0,1,1,80,72,16,16,0,0,1,64,56ZM96,200a16,16,0,1,1-16-16A16,16,0,0,1,96,200Zm112-40a16,16,0,1,1,16-16A16,16,0,0,1,208,160Z"],
+  // arrow-clockwise
+  reload: ["M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16H211.4L184.81,71.64l-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,0,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60L224,85.8V56a8,8,0,1,1,16,0Z"],
 };
 
 // icon is an icon as an inline SVG, filled when asked and when it has a fill.
@@ -1082,6 +1125,7 @@ function elapsed(since) {
 }
 function tickClocks() {
   for (const e of document.querySelectorAll(".elapsed[data-since]")) e.textContent = elapsed(e.dataset.since);
+  for (const e of document.querySelectorAll(".bits > .when[data-since]")) writeClock(e);
 }
 
 function clock(d) {
@@ -1170,6 +1214,7 @@ function setView(screen, repo) {
 function draw() {
   $("inbox-screen").hidden = view.screen !== "inbox";
   $("board-screen").hidden = view.screen !== "board";
+  $("content").classList.toggle("inbox-wrap", view.screen === "inbox");
   if (lastBoard) drawBoard(lastBoard);
 }
 
@@ -1190,11 +1235,6 @@ function proposalMatches(p, q) {
 }
 function onBoard(c) { return (!view.repo || c.repo === view.repo) && matches(c, query()); }
 
-// inboxCount is the rows the Inbox shows: what needs you, what waits for your
-// approval, and the open proposals.
-function inboxCount(b) {
-  return b.cards.filter((c) => needsYou(c) || heldByDrop(c) || c.waits_for === "approval").length + b.proposals.length;
-}
 function inProgress(c) { return c.stage === "spec" || c.stage === "implement" || c.stage === "review"; }
 
 // sbItem is an item of the sidebar: its icon, its label, cut with "…", and
@@ -1378,11 +1418,10 @@ function drawBoard(b) {
     saveView();
     $("inbox-screen").hidden = false;
     $("board-screen").hidden = true;
+    $("content").classList.add("inbox-wrap");
   }
   renderRepoField(repos);
-  // A paused instance starts no run; the reason says why.
-  $("paused").hidden = !b.paused;
-  $("paused").textContent = b.paused ? "Paused: " + b.paused : "";
+  renderPaused(b.paused);
   renderMerging(b.merging_off);
   const ids = new Set();
   const per = Object.fromEntries(STAGES.map(([s]) => [s, []]));
@@ -1411,8 +1450,7 @@ function drawBoard(b) {
     count.textContent = num(want.length);
     empty.hidden = want.length > 0;
   }
-  renderStrip(b.cards);
-  renderProposals(b.proposals);
+  renderInbox(b);
   renderMeasures(b.measures);
   renderSidebar(b);
   renderToolbar(b);
@@ -1420,129 +1458,315 @@ function drawBoard(b) {
   boardSeen = true;
 }
 
-let stripKey = null;
-function renderStrip(cards) {
-  const q = query();
-  const allNeeds = cards.filter((c) => needsYou(c) || heldByDrop(c));
-  const allApprovals = cards.filter((c) => c.waits_for === "approval");
-  const needs = allNeeds.filter((c) => matches(c, q));
-  const approvals = allApprovals.filter((c) => matches(c, q));
-  // The search hid every row and every proposal.
-  const proposals = lastBoard ? lastBoard.proposals : [];
-  const hidAll = q && needs.length + approvals.length === 0 && !proposals.some((p) => proposalMatches(p, q)) &&
-    allNeeds.length + allApprovals.length + proposals.length > 0;
-  const key = JSON.stringify([needs.map((c) => [c.id, c.headline, c.reason]), approvals.map((c) => [c.id, c.headline, c.reason]), hidAll]);
-  if (key === stripKey) return;
-  stripKey = key;
-  const strip = $("strip");
-  strip.replaceChildren();
-  if (!needs.length && !approvals.length) {
-    strip.append(el("div", "quiet", hidAll ? "No card matches the search." : "Nothing waits for you."));
-    return;
-  }
-  const groups = el("div", "groups");
-  const group = (cls, name, list, why) => {
-    const g = el("div", "group " + cls);
-    const h = el("h2", null, name);
-    h.append(el("span", "n", String(list.length)));
-    const rows = el("div", "rows");
-    for (const c of list) {
-      const r = el("div", "row");
-      r.tabIndex = 0;
-      r.append(el("span", "id", "#" + c.id), el("span", "t", c.headline || "(no title)"));
-      const w = el("span", "why");
-      why(w, c);
-      r.append(w);
-      r.addEventListener("click", () => openCard(c.id));
-      r.addEventListener("keydown", (e) => { if (e.key === "Enter") openCard(c.id); });
-      rows.append(r);
-    }
-    g.append(h, rows);
-    groups.append(g);
-  };
-  if (needs.length) group("needs", "Needs you", needs, (w, c) => reasonInto(w, c.reason, stopped(c)));
-  if (approvals.length) group("approve", "Waits for your approval", approvals,
-    (w, c) => w.append(document.createTextNode(c.stage === "review" ? "The review passes; the change is ready to read." : "The spec is ready to read.")));
-  strip.append(groups);
-}
+// The Inbox: what waits for the developer, in four groups of rows, each row
+// with its main action, and the measures under them (rule 17 of
+// docs/ui-standard.md). It is built again only when what it shows changed,
+// so that hover and focus stay over the polls; its clocks tick by
+// themselves (tickClocks).
 
-// The proposals: problems a review noticed outside its card's change, each
-// turned into a card or dismissed by you (ADR 0033). They are a part of their
-// own, apart from "needs you", which does not count them.
-
-let proposalsKey = null;
+let inboxKey = null;
 let proposalsShown = [];          // the open proposals, as the board gave them
 const proposalOpen = new Set();   // the proposals whose text is shown
 const proposalErr = new Map();    // the sentence of a refused move, by proposal
+let inboxSaid = "";               // what the last move from the Inbox was refused with
 
-function renderProposals(all) {
-  proposalsShown = all;
-  const q = query();
-  const list = all.filter((p) => proposalMatches(p, q));
-  const key = JSON.stringify([list, [...proposalOpen], [...proposalErr]]);
-  if (key === proposalsKey) return;
-  proposalsKey = key;
-  const part = $("proposals");
-  part.replaceChildren();
-  // A refused move on a proposal that is no longer open is said until the
-  // next move.
-  const gone = [...proposalErr].filter(([id]) => !all.some((p) => p.id === id));
-  part.hidden = !list.length && !gone.length;
-  if (part.hidden) return;
-  const g = el("div", "group");
-  const h = el("h2", null, "Proposals");
-  h.append(el("span", "n", String(list.length)));
-  const rows = el("div", "rows");
-  for (const p of list) rows.append(proposalRow(p));
-  for (const [id, text] of gone) rows.append(el("div", "prop err", "Proposal " + id + ": " + text));
-  g.append(h, rows);
-  part.append(g);
+// duration is a time in the standard's one form (rule 15): "20 s", "3 min",
+// "5 h 1 min", "1 d 2 h". Its spaces do not break, so a time never breaks.
+function duration(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const sp = " ";
+  if (s < 60) return s + sp + "s";
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + sp + "min";
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + sp + "h" + (m % 60 ? sp + (m % 60) + sp + "min" : "");
+  const d = Math.floor(h / 24);
+  return num(d) + sp + "d" + (h % 24 ? sp + (h % 24) + sp + "h" : "");
+}
+function sinceNow(at) { return (Date.now() + skew - Date.parse(at)) / 1000; }
+
+// publishWaits says whether a card's review passed and its publish waits for
+// the developer's yes.
+function publishWaits(c) { return c.stage === "review" && c.waits_for === "approval"; }
+
+// inboxParts are the Inbox's rows, from the board's answer, in its order.
+function inboxParts(b) {
+  return {
+    approve: b.cards.filter((c) => c.stage === "spec" && c.waits_for === "approval"),
+    needs: b.cards.filter((c) => needsYou(c) || publishWaits(c)),
+    confirm: b.cards.filter(heldByDrop),
+    proposals: b.proposals,
+  };
+}
+// inboxCount is the number of the Inbox's rows, without the search.
+function inboxCount(b) {
+  const p = inboxParts(b);
+  return p.approve.length + p.needs.length + p.confirm.length + p.proposals.length;
+}
+
+// rowKind is how a card's row looks and what it offers: its lead's colour
+// and icon, and its actions, the main one last.
+function rowKind(c, group) {
+  if (group === "approve") return { lead: ["purple", "spec"], acts: [["Read", "open"], ["Approve", "approve", "main"]] };
+  if (group === "confirm") return { lead: ["gray", "unlinked"], acts: [["Start anyway", "start"], ["Drop", "drop", "drop"]] };
+  if (feedbackCard(c)) return { lead: ["indigo", "comment"], acts: [["Read", "open"], ["Send to implement", "send-back", "main"]] };
+  if (publishWaits(c)) return { lead: ["accent", "publish"], acts: [["Look", "open"], ["Publish", "publish", "main"]] };
+  return { lead: ["orange", "warning"], acts: [["Open", "open"]] };
+}
+
+function leadOf([colour, name]) {
+  const l = el("span", "lead " + colour);
+  l.append(icon(name));
+  return l;
+}
+
+function smallButton(label, cls, onClick) {
+  const b = el("button", "small-btn" + (cls ? " " + cls : ""), label);
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+// bit is a part of a row's second line, cut with "…" when long.
+function bit(cls, text) { return el("span", cls, text); }
+
+// clockBit is "waiting <time>" or "<time> ago", written again each second.
+function clockBit(at, cls) {
+  const t = el("span", "when " + cls);
+  t.dataset.since = at;
+  writeClock(t);
+  return t;
+}
+function writeClock(e) {
+  const d = duration(sinceNow(e.dataset.since));
+  e.textContent = e.classList.contains("aged") ? d + " ago" : "waiting " + d;
+}
+
+// rowReason is the sentence of a card's reason, or what a card that waits
+// says without one; the run's facts are on the card's page.
+function rowReason(c) {
+  const r = reasonParts(c.reason);
+  return r.sentence || stopped(c)(r);
+}
+
+function cardRow(c, group) {
+  const kind = rowKind(c, group);
+  const r = el("div", "row");
+  r.tabIndex = 0;
+  r.dataset.id = c.id;
+  const main = el("div", "main");
+  const t = el("div", "title", c.title || "(no title)");
+  t.dir = "auto";
+  t.title = c.title || "";
+  const sub = el("div", "sub");
+  sub.append(el("span", "chip", "#" + c.id));
+  const bits = el("div", "bits");
+  const repo = el("span", "repo");
+  repo.title = c.repo;
+  repo.append(el("bdi", null, c.repo));
+  bits.append(repo);
+  if (c.since) bits.append(clockBit(c.since, "waited"));
+  // Under "Needs you" and "To confirm", the reason, at most two lines
+  // (rule 14); the card's page shows it whole.
+  if (group !== "approve") {
+    const why = bit("why", rowReason(c));
+    why.title = why.textContent;
+    bits.append(why);
+  }
+  sub.append(bits);
+  main.append(t, sub);
+  const acts = el("div", "acts");
+  for (const [label, action, cls] of kind.acts) {
+    acts.append(smallButton(label, cls, () => action === "open" ? openCard(c.id) : rowMove(c, action, acts)));
+  }
+  r.append(leadOf(kind.lead), main, acts);
+  r.addEventListener("click", (e) => { if (!e.target.closest("button, a")) openCard(c.id); });
+  r.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === r) openCard(c.id); });
+  return r;
 }
 
 function proposalRow(p) {
-  const r = el("div", "prop");
-  const from = el("span", "from");
-  from.tabIndex = 0;
-  from.append(el("span", "id", "#" + p.card), document.createTextNode(" " + (p.card_headline || "(no title)")));
-  from.title = "Noticed on #" + p.card + " by its review run " + p.run;
-  from.addEventListener("click", () => openCard(p.card));
-  from.addEventListener("keydown", (e) => { if (e.key === "Enter") openCard(p.card); });
-  const t = el("div", "t", p.headline || "(no title)");
-  t.title = p.title;
-  const acts = el("div", "acts");
   const shown = proposalOpen.has(p.id);
-  const toggle = el("button", null, shown ? "Hide the text" : "Show the text");
-  toggle.type = "button";
-  toggle.setAttribute("aria-expanded", String(shown));
-  toggle.addEventListener("click", () => {
+  const r = el("div", "row");
+  r.tabIndex = 0;
+  r.setAttribute("aria-expanded", String(shown));
+  const main = el("div", "main");
+  const t = el("div", "title", p.title || "(no title)");
+  t.dir = "auto";
+  t.title = p.title || "";
+  const sub = el("div", "sub");
+  const bits = el("div", "bits");
+  const from = el("span", "from");
+  from.append(document.createTextNode("from "), cardLink(p.card));
+  from.title = "Noticed on #" + p.card + " by its review run " + p.run + "\n" + (p.card_headline || "(no title)");
+  bits.append(from);
+  if (p.at) bits.append(clockBit(p.at, "aged"));
+  sub.append(bits);
+  main.append(t, sub);
+  const acts = el("div", "acts");
+  acts.append(
+    smallButton("Dismiss", "", () => { clearSaid(); openDismiss(p); }),
+    smallButton("Make a card", "main", async () => {
+      const res = await decideProposal(p.id, "make-card", undefined, acts);
+      if (res.refused) showProposalErr(p.id, res.refused);
+    }));
+  acts.lastChild.title = "Writes a card in the backlog from its title and text, not started.";
+  r.append(leadOf(["yellow", "proposal"]), main, acts);
+  if (shown) { const text = markdown(p.text); text.classList.add("text"); r.append(text); }
+  if (proposalErr.has(p.id)) r.append(el("div", "prop-err", proposalErr.get(p.id)));
+  const toggle = () => {
     if (shown) proposalOpen.delete(p.id); else proposalOpen.add(p.id);
-    renderProposals(proposalsShown);
-  });
-  const make = el("button", "primary", "Make a card");
-  make.type = "button";
-  make.title = "Writes a card in the backlog from its title and text, not started.";
-  make.addEventListener("click", async () => {
-    const r = await decideProposal(p.id, "make-card", undefined, acts);
-    if (r.refused) showProposalErr(p.id, r.refused);
-  });
-  const dismiss = el("button", null, "Dismiss");
-  dismiss.type = "button";
-  dismiss.addEventListener("click", () => openDismiss(p));
-  acts.append(toggle, make, dismiss);
-  r.append(from, acts, t);
-  if (shown) r.append(markdown(p.text));
-  if (proposalErr.has(p.id)) r.append(el("div", "err", proposalErr.get(p.id)));
+    inboxKey = null;
+    if (lastBoard) renderInbox(lastBoard);
+    const again = $("inbox-list").querySelector('[data-proposal="' + p.id + '"]');
+    if (again) again.focus();
+  };
+  r.dataset.proposal = p.id;
+  r.addEventListener("click", (e) => { if (!e.target.closest("button, a")) toggle(); });
+  r.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === r) toggle(); });
   return r;
+}
+
+function groupOf(list, name, note, rows, after) {
+  if (!rows.length && !(after && after.length)) return;
+  const head = el("div", "group-head");
+  head.append(el("h2", null, name), el("span", "sec", note));
+  const g = el("div", "group");
+  g.append(...rows, ...(after || []));
+  list.append(head, g);
+}
+
+// measuresOf are the measures under the groups, the board's figures.
+function measuresOf(m) {
+  const box = el("div", "measures");
+  box.title = $("measures").title;
+  const part = (n, words) => { const s = el("span"); s.append(el("b", null, n), document.createTextNode(" " + words)); return s; };
+  box.append(part(num(m.merged), "merged"),
+    part(m.per_merged === null || m.per_merged === undefined ? "–" : m.per_merged.toFixed(2), "interventions per merged card"),
+    part(num(m.dropped), "dropped"));
+  return box;
+}
+
+function renderInbox(b) {
+  proposalsShown = b.proposals;
+  const q = query();
+  const all = inboxParts(b);
+  const p = {
+    approve: all.approve.filter((c) => matches(c, q)),
+    needs: all.needs.filter((c) => matches(c, q)),
+    confirm: all.confirm.filter((c) => matches(c, q)),
+    proposals: all.proposals.filter((x) => proposalMatches(x, q)),
+  };
+  // A refused move on a proposal that is no longer open is said at the
+  // group's end until the next move.
+  const gone = [...proposalErr].filter(([id]) => !b.proposals.some((x) => x.id === id));
+  const rows = p.approve.length + p.needs.length + p.confirm.length + p.proposals.length;
+  const hidAll = !!q && !rows && inboxCount(b) > 0;
+  const card = (c) => [c.id, c.title, c.repo, c.since, c.stage, c.waits_for, c.reason];
+  const key = JSON.stringify([p.approve.map(card), p.needs.map(card), p.confirm.map(card), p.proposals, hidAll,
+    [...proposalOpen], [...proposalErr], b.measures, $("measures").title]);
+  if (key === inboxKey) return;
+  inboxKey = key;
+  const list = $("inbox-list");
+  // Focus stays on the row it was on, when the row is still there.
+  const focused = list.contains(document.activeElement) ? document.activeElement.closest(".row") : null;
+  const focusKey = focused ? focused.dataset.id || "p" + focused.dataset.proposal : null;
+  list.replaceChildren();
+  if (!rows && !gone.length) {
+    const empty = el("div", "empty");
+    empty.append(icon("check"), el("b", null, hidAll ? "No card matches the search." : "Nothing waits for you"));
+    if (!hidAll) empty.append(el("span", null, "Cards that need your approval or your call show up here."));
+    list.append(empty);
+  } else {
+    groupOf(list, "To approve", "A spec is ready. Approving it lets implement start.", p.approve.map((c) => cardRow(c, "approve")));
+    groupOf(list, "Needs you", "Stopped outside the planned approval.", p.needs.map((c) => cardRow(c, "needs")));
+    groupOf(list, "To confirm", "Its predecessor was dropped.", p.confirm.map((c) => cardRow(c, "confirm")));
+    groupOf(list, "Proposals", "Review noticed these outside a card's change.", p.proposals.map(proposalRow),
+      gone.map(([id, text]) => el("div", "prop-err", "Proposal " + id + ": " + text)));
+  }
+  list.append(measuresOf(b.measures));
+  if (focusKey) {
+    const again = [...list.querySelectorAll(".row")].find((r) => (r.dataset.id || "p" + r.dataset.proposal) === focusKey);
+    if (again) again.focus();
+  }
+}
+
+// The Inbox's line above the groups says why the last move from it was
+// refused, until the next move from it.
+function sayInInbox(id, text) {
+  inboxSaid = "#" + id + ": " + text;
+  const box = $("inbox-said");
+  box.replaceChildren(icon("warning", true), el("div", null, inboxSaid));
+  box.hidden = false;
+}
+function clearSaid() {
+  inboxSaid = "";
+  $("inbox-said").hidden = true;
+  $("inbox-said").replaceChildren();
+}
+
+// movedText says where a card is that moved meanwhile.
+function movedText(c) {
+  return "The card moved meanwhile: it is in " + c.stage + ", " + (WAITS[c.waits_for] || c.waits_for) + ".";
+}
+
+// rowMove makes a move from a card's row as the card's page makes it: it
+// reads the card first, as the page does before it shows its moves, and
+// makes the move only when the answer lists it, with the page's dialog.
+async function rowMove(tile, action, box) {
+  clearSaid();
+  for (const b of box.querySelectorAll("button")) b.disabled = true;
+  let r;
+  try {
+    r = await api("GET", "/api/cards/" + tile.id);
+    setOnline(true);
+  } catch (e) {
+    setOnline(false);
+    for (const b of box.querySelectorAll("button")) b.disabled = false;
+    sayInInbox(tile.id, "The core does not answer; nothing was moved.");
+    return;
+  }
+  for (const b of box.querySelectorAll("button")) b.disabled = false;
+  if (r.status === 404) {
+    sayInInbox(tile.id, "There is no card #" + tile.id + " any more.");
+    refreshBoard().catch(() => {});
+    return;
+  }
+  if (!r.ok) {
+    sayInInbox(tile.id, sentence((r.data && r.data.error) || "the card cannot be read"));
+    return;
+  }
+  const c = r.data;
+  const m = c.moves.find((x) => x.action === action);
+  if (!m) {
+    sayInInbox(tile.id, c.stage !== tile.stage || c.waits_for !== tile.waits_for ? movedText(c) :
+      "The card has no move “" + (MOVES[action] || action) + "” as it is; its page shows the moves it has.");
+    refreshBoard().catch(() => {});
+    return;
+  }
+  if (action === "publish") {
+    // The card's page has the field a repo that needs a work item asks for.
+    if (c.work_item_needed) { openCard(c.id); return; }
+    await publish(c, box);
+    return;
+  }
+  if (m.note === "none") {
+    const res = await decide(c.id, action, "", box);
+    if (res.refused) sayInInbox(c.id, res.refused);
+    return;
+  }
+  openNote(c, m, box);
 }
 
 function showProposalErr(id, text) {
   proposalErr.set(id, text);
-  renderProposals(proposalsShown);
+  if (lastBoard) renderInbox(lastBoard);
 }
 
 // decideProposal sends a move on a proposal and asks for the board again. It
 // answers the status and, for a refused move, its sentence.
 async function decideProposal(id, action, note, box) {
+  clearSaid();
   for (const b of box.querySelectorAll("button")) b.disabled = true;
   for (const gone of proposalErr.keys()) if (!proposalsShown.some((p) => p.id === gone)) proposalErr.delete(gone);
   let out = {};
@@ -1862,7 +2086,6 @@ function renderCard(c) {
     reasonInto(r, c.reason, stopped(c), true);
     box.append(r);
   });
-  shownCard = c;
   part("moves", [c.id, c.stage, c.moves, c.waits_for, sentBack(c), c.work_item, c.work_item_needed], () => renderMoves(c));
   part("note", [c.note, c.stage], () => {
     const box = $("p-note");
@@ -1999,7 +2222,12 @@ function renderMoves(c) {
         }
       });
     } else {
-      b.addEventListener("click", () => m.action === "publish" ? publish(c, box) : m.note === "none" ? decide(c.id, m.action, "", box) : openNote(m));
+      b.addEventListener("click", async () => {
+        if (m.action === "publish") return publish(c, box);
+        if (m.note !== "none") return openNote(c, m, box);
+        const r = await decide(c.id, m.action, "", box);
+        if (r.refused) sayOnPage(box, r.refused);
+      });
     }
     box.append(b);
   });
@@ -2013,14 +2241,16 @@ function renderMoves(c) {
   if (drop) {
     const b = el("button", "drop", MOVES.drop);
     b.type = "button";
-    b.addEventListener("click", () => openNote(drop));
+    b.addEventListener("click", () => openNote(c, drop, box));
     box.append(b);
   }
 }
 
-// decide sends a move, with a note, and shows the card as it is after it. It
-// answers what the dialog of a note needs to know: done, "moved" when the card
-// had moved meanwhile, or the sentence of a note that does not fit.
+// decide sends a move, with a note, from the card's page or a row of the
+// Inbox, and shows the card as it is after it when its page is open; it
+// always asks for the board again. It answers what the caller needs to know:
+// done, "moved" when the card had moved meanwhile, which it says itself, on
+// the card's page or above the Inbox, or the sentence of a move refused.
 async function decide(id, action, note, box, more) {
   for (const b of box.querySelectorAll("button")) b.disabled = true;
   try {
@@ -2029,13 +2259,20 @@ async function decide(id, action, note, box, more) {
     // moved since the yes: it asks first, or again.
     if (r.status === 409 && action === "publish" && r.data && r.data.workflows) {
       for (const b of box.querySelectorAll("button")) b.disabled = false;
-      askPublish(id, r.data.workflows, r.data.tip, more && more.workflow_yes ? sentence(r.data.error) : "");
+      askPublish(id, r.data.workflows, r.data.tip, more && more.workflow_yes ? sentence(r.data.error) : "", box);
       return { asked: true };
     }
     if (r.status === 409) {
-      cardKeys.moves = null;
-      await refreshCard();
-      $("p-moves").append(el("span", "err", "The card moved meanwhile: it is in " + r.data.stage + ", " + (WAITS[r.data.waits_for] || r.data.waits_for) + "."));
+      for (const b of box.querySelectorAll("button")) b.disabled = false;
+      const said = movedText(r.data);
+      if (openId === id) {
+        cardKeys.moves = null;
+        await refreshCard();
+        $("p-moves").append(el("span", "err", said));
+      } else {
+        sayInInbox(id, said);
+      }
+      refreshBoard().catch(() => {});
       return { moved: true };
     }
     // 503: the core is starting and accepts no move yet.
@@ -2045,7 +2282,8 @@ async function decide(id, action, note, box, more) {
     }
     if (!r.ok) throw new Error(r.data && r.data.error);
     setOnline(true);
-    renderCard(r.data);
+    for (const b of box.querySelectorAll("button")) b.disabled = false;
+    if (openId === id) renderCard(r.data);
     refreshBoard().catch(() => {});
     return { done: true };
   } catch (e) {
@@ -2055,21 +2293,40 @@ async function decide(id, action, note, box, more) {
   }
 }
 
+// sayOnPage says a refused move beside the card page's buttons.
+function sayOnPage(box, text) {
+  for (const old of box.querySelectorAll(".err")) old.remove();
+  box.append(el("span", "err", text));
+}
+
+// sayRefused says a refused move where it was made: beside the card page's
+// buttons, or above the Inbox.
+function sayRefused(id, box, text) {
+  if (box === $("p-moves")) sayOnPage(box, text);
+  else sayInInbox(id, text);
+}
+
 // Publishing: a change that touches workflow files is published only after
 // the developer has seen their names and said yes (ADR 0060).
 
-let askFor = null; // the card the question is open for
-let askTip = "";    // the tip of the change whose workflow files it shows
+let askFor = null;  // the card the question is open for
+let askTip = "";     // the tip of the change whose workflow files it shows
+let askBox = null;   // the buttons the question was asked from
 
+// workItemField is the card page's field "Work item" for publishing, when
+// the card's page is open on the card.
+function workItemField(id) {
+  const field = $("p-work-item");
+  return openId === id && field ? field.value : "";
+}
+
+// publish publishes a card from its page or its row: with workflow files in
+// its change, only after the question (ADR 0060).
 async function publish(c, box) {
   const files = (c.change && c.change.workflows) || [];
-  if (files.length) { askPublish(c.id, files, c.change.tip); return; }
-  const field = $("p-work-item");
-  const r = await decide(c.id, "publish", "", box, workItemMore(field ? field.value : ""));
-  if (r && r.refused) {
-    for (const old of box.querySelectorAll(".err")) old.remove();
-    box.append(el("span", "err", r.refused));
-  }
+  if (files.length) { askPublish(c.id, files, c.change.tip, "", box); return; }
+  const r = await decide(c.id, "publish", "", box, workItemMore(workItemField(c.id)));
+  if (r && r.refused) sayRefused(c.id, box, r.refused);
 }
 
 // workItemOf reads a field "Work item": one number, with one "#" before it or
@@ -2088,9 +2345,10 @@ function workItemMore(value) {
   return n === undefined ? undefined : { work_item: n };
 }
 
-function askPublish(id, files, tip, said) {
+function askPublish(id, files, tip, said, box) {
   askFor = id;
   askTip = tip || "";
+  askBox = box || $("p-moves");
   $("a-title").textContent = "Publish #" + id + "?";
   const names = $("a-names");
   names.replaceChildren();
@@ -2105,8 +2363,7 @@ function askPublish(id, files, tip, said) {
 async function sendPublish() {
   if (askFor === null) return;
   $("a-go").disabled = true;
-  const field = $("p-work-item");
-  const r = await decide(askFor, "publish", "", $("p-moves"), Object.assign({ workflow_yes: true, tip: askTip }, workItemMore(field ? field.value : "")));
+  const r = await decide(askFor, "publish", "", askBox, Object.assign({ workflow_yes: true, tip: askTip }, workItemMore(workItemField(askFor))));
   if (r.asked) return;
   if (r.refused) {
     $("a-hint").className = "err";
@@ -2119,7 +2376,6 @@ async function sendPublish() {
 
 // The dialog of a note
 
-let shownCard = null; // the card whose page shows, as last rendered
 let noteMove = null;  // the move the dialog of a note is open for
 
 // noteText is what the dialog says for a move: its title, what happens, the
@@ -2128,6 +2384,10 @@ function noteText(c, m) {
   const stage = STAGE_NAME[c.stage].toLowerCase();
   const optional = m.note === "optional" ? " A note is optional; the run is told it." : "";
   switch (m.action) {
+    case "approve":
+      return { title: "Approve the spec of #" + c.id + "?",
+        what: "Implement starts with the spec. The implement and review runs are told your note after the spec; where the two differ, the note counts. The pull request's title and the model come from the spec's own lines.",
+        label: "A note on the spec (optional)", go: "Approve" };
     case "drop": {
       const branch = c.change && c.change.branch ? " Its branch " + c.change.branch + " stays." : "";
       return { title: "Drop #" + c.id + " “" + (c.title || "(no title)") + "”?",
@@ -2174,10 +2434,14 @@ function waitersOf(c) {
     " " + list + " wait for this card. Once their other predecessors are done, they wait for you, to be started without this card or dropped.";
 }
 
-function openNote(m) {
-  const c = shownCard;
-  if (!c) return;
-  noteMove = { id: c.id, action: m.action, note: m.note };
+// openNote opens the dialog of a note for a move on the card, from its page
+// or its row; box holds the buttons it was opened from. Approving takes the
+// card's work item in a field of its own.
+function openNote(c, m, box) {
+  noteMove = { id: c.id, action: m.action, note: m.note, box: box || $("p-moves") };
+  const approval = m.action === "approve";
+  $("n-work-item-row").hidden = !approval;
+  $("n-work-item").value = approval && c.work_item ? String(c.work_item) : "";
   const t = noteText(c, m);
   $("n-title").textContent = t.title;
   $("n-what").textContent = t.what;
@@ -2204,6 +2468,8 @@ function noteHint(required) {
 // openDismiss opens the dialog of a note for the dismiss of a proposal.
 function openDismiss(p) {
   noteMove = { proposal: p.id, note: "optional" };
+  $("n-work-item-row").hidden = true;
+  $("n-work-item").value = "";
   $("n-title").textContent = "Dismiss the proposal?";
   $("n-what").textContent = "“" + (p.headline || "(no title)") + "”, noticed on #" + p.card + ". No card is made from it.";
   $("n-label").textContent = "Why? Optional; the history keeps it.";
@@ -2226,9 +2492,10 @@ function noteReady() {
 async function sendNote() {
   if (!noteMove || $("n-go").disabled) return;
   if (noteMove.proposal) return sendDismiss(noteMove.proposal);
-  const { id, action } = noteMove;
+  const { id, action, box } = noteMove;
   $("n-go").disabled = true;
-  const r = await decide(id, action, $("n-text").value, $("p-moves"));
+  const more = action === "approve" ? workItemMore($("n-work-item").value) : undefined;
+  const r = await decide(id, action, $("n-text").value, box, more);
   if (r.refused) {
     const hint = $("n-hint");
     hint.className = "err";
@@ -2569,7 +2836,22 @@ async function addCard() {
 
 // Asking
 
-// Automatic merging off after a failed update (ADR 0019, rule 3): the strip
+// A paused instance starts no run; the banner says why. Kiln has no move
+// of its own that resumes it (ADR 0023).
+let pausedKey = null;
+function renderPaused(paused) {
+  if (paused === pausedKey) return;
+  pausedKey = paused;
+  const box = $("paused");
+  box.hidden = !paused;
+  box.replaceChildren();
+  if (!paused) return;
+  const text = el("div");
+  text.append(el("b", null, "The instance is paused."), document.createTextNode(" "), el("span", "sec", sentence(paused)));
+  box.append(icon("warning", true), text);
+}
+
+// Automatic merging off after a failed update (ADR 0019, rule 3): the banner
 // says why, and has the developer's move that turns it on again. It is built
 // again only when the state changes, so that a refusal stays beside the
 // button.
@@ -2583,12 +2865,14 @@ function renderMerging(m) {
   box.replaceChildren();
   box.hidden = !m;
   if (!m) return;
-  box.append(el("span", null, sentence(m.reason) + " Automatic merging is off: a review that passes waits for you."));
-  const b = el("button", null, "Turn automatic merging on");
+  const text = el("div");
+  text.append(el("b", null, "Automatic merging is off."), document.createTextNode(" "),
+    el("span", "sec", sentence(m.reason) + " A review that passes waits for you." +
+      (m.failed ? " If main is still at " + m.failed.slice(0, 12) + ", this tries that update again." : "")));
+  const b = el("button", "small-btn main", "Turn automatic merging on");
   b.type = "button";
   b.addEventListener("click", () => turnMergingOn(box, b));
-  box.append(b);
-  if (m.failed) box.append(el("span", "note", "If main is still at " + m.failed.slice(0, 12) + ", this tries that update again."));
+  box.append(icon("merge"), text, b);
 }
 
 async function turnMergingOn(box, button) {
@@ -2667,6 +2951,9 @@ async function poll() {
 
 buildColumns();
 $("new").append(icon("plus"));
+$("offline").prepend(icon("warning"));
+$("stale").prepend(icon("reload"));
+$("reload").addEventListener("click", () => location.reload());
 $("search").prepend(icon("search"));
 loadView();
 draw();
@@ -2705,6 +2992,7 @@ $("n-cancel").addEventListener("click", () => $("note").close());
 $("n-go").addEventListener("click", sendNote);
 $("n-text").addEventListener("input", noteReady);
 $("n-text").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendNote(); } });
+$("n-work-item").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); sendNote(); } });
 // A click outside the dialog, on its backdrop, closes it without a move.
 $("note").addEventListener("click", (e) => { if (e.target === $("note")) $("note").close(); });
 $("note").addEventListener("close", () => { noteMove = null; if (document.activeElement) document.activeElement.blur(); });

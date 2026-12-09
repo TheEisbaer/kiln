@@ -15,7 +15,7 @@
 "queued_for":[],
 "interventions":0,
 "fixes":0,
-"work_item":0,
+"work_item":0,"since":"2026-12-08T07:55:00Z",
 "text":"Say on the tile when its predecessor is dropped\n\nToday only the strip says it; the tile looks like any card in the backlog.",
 "moves":[
 {"action":"again","note":"optional"},
@@ -24,15 +24,15 @@
 ],
 "note":"",
 "history":[
-{"number":1,"at":"2026-12-08T08:02:11Z","cause":"developer","stage":"backlog","waits_for":"developer","run":"","reason":"","note":"","dropped":false,"proposal":0,"did":""},
-{"number":2,"at":"2026-12-08T08:02:15Z","cause":"developer","stage":"spec","waits_for":"run","run":"","reason":"","note":"","dropped":false,"proposal":0,"did":""},
-{"number":3,"at":"2026-12-08T08:11:40Z","cause":"run","stage":"spec","waits_for":"approval","run":"studio-35-1","reason":"exit 0, result success, 19 turns, $0.9123, not saved","note":"","dropped":false,"proposal":0,"did":""},
-{"number":4,"at":"2026-12-08T08:30:02Z","cause":"developer","stage":"implement","waits_for":"run","run":"","reason":"","note":"Keep the words of the strip.","dropped":false,"proposal":0,"did":""},
-{"number":5,"at":"2026-12-08T09:05:37Z","cause":"run","stage":"implement","waits_for":"developer","run":"studio-35-2","reason":"exit 1, result error_during_execution, 31 turns, $2.4120, not saved","note":"","dropped":false,"proposal":0,"did":""}
+{"number":1,"at":"2026-12-08T06:51:34Z","cause":"developer","stage":"backlog","waits_for":"developer","run":"","reason":"","note":"","dropped":false,"proposal":0,"did":""},
+{"number":2,"at":"2026-12-08T06:51:38Z","cause":"developer","stage":"spec","waits_for":"run","run":"","reason":"","note":"","dropped":false,"proposal":0,"did":""},
+{"number":3,"at":"2026-12-08T07:01:03Z","cause":"run","stage":"spec","waits_for":"approval","run":"studio-35-1","reason":"exit 0, result success, 19 turns, $0.9123, not saved","note":"","dropped":false,"proposal":0,"did":""},
+{"number":4,"at":"2026-12-08T07:19:25Z","cause":"developer","stage":"implement","waits_for":"run","run":"","reason":"","note":"Keep the words of the strip.","dropped":false,"proposal":0,"did":""},
+{"number":5,"at":"2026-12-08T07:55:00Z","cause":"run","stage":"implement","waits_for":"developer","run":"studio-35-2","reason":"exit 1, result error_during_execution, 31 turns, $2.4120, not saved","note":"","dropped":false,"proposal":0,"did":""}
 ],
 "runs":[
-{"id":"studio-35-1","commit":"5e2b7c9d1a3f","model":"claude-opus-5-5","effort":"high","ending":"finished","started":"2026-12-08T08:02:20Z","reached":[{"host":"api.anthropic.com","connections":4,"not_counted":0,"sent":182044,"received":96321,"marked":true}]},
-{"id":"studio-35-2","commit":"5e2b7c9d1a3f","model":"claude-sonnet-5-5","effort":"high","ending":"failed","started":"2026-12-08T08:30:09Z","reached":[{"host":"api.anthropic.com","connections":9,"not_counted":0,"sent":611200,"received":402113,"marked":true},{"host":"proxy.golang.org","connections":2,"not_counted":0,"sent":2210,"received":1834990,"marked":false}]}
+{"id":"studio-35-1","commit":"5e2b7c9d1a3f","model":"claude-opus-5-5","effort":"high","ending":"finished","started":"2026-12-08T06:51:43Z","reached":[{"host":"api.anthropic.com","connections":4,"not_counted":0,"sent":182044,"received":96321,"marked":true}]},
+{"id":"studio-35-2","commit":"5e2b7c9d1a3f","model":"claude-sonnet-5-5","effort":"high","ending":"failed","started":"2026-12-08T07:19:32Z","reached":[{"host":"api.anthropic.com","connections":9,"not_counted":0,"sent":611200,"received":402113,"marked":true},{"host":"proxy.golang.org","connections":2,"not_counted":0,"sent":2210,"received":1834990,"marked":false}]}
 ],
 "documents":[
 {"kind":"spec","run":"studio-35-1","text":"# Say on the tile when its predecessor is dropped\n\n## 1. What will be built\n\n1. The tile of a card in the backlog whose predecessor was dropped says so, under its title.\n2. The strip lists it under **Needs you**, as today.\n\n## 2. How to tell it works\n\n- Drop the predecessor of a queued card: its tile says `its predecessor #12 was dropped`.\n","note":"Keep the words of the strip."}

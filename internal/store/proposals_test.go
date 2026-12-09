@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // twoProposals are a review's two proposals.
@@ -24,6 +25,18 @@ func reviewed(t *testing.T, s *Store, docs ...*Doc) Card {
 		t.Fatal(err)
 	}
 	return c
+}
+
+// endOf is the time of the entry that ended a run of the card.
+func endOf(t *testing.T, s *Store, card int64, run string) time.Time {
+	t.Helper()
+	for _, e := range mustHistory(t, s, card) {
+		if e.Run == run {
+			return e.At
+		}
+	}
+	t.Fatalf("card %d has no entry of run %s", card, run)
+	return time.Time{}
 }
 
 // propose writes an open proposal on a card, as a review run of it would.
@@ -51,9 +64,15 @@ func TestProposalsKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A proposal's at is when the run that wrote it ended: the entry of
+	// that end, which gave the card its since.
+	end := endOf(t, s, c.ID, "r1")
+	if end.IsZero() || !end.Equal(c.Since) {
+		t.Errorf("the end of r1 is at %v, and the card is since %v", end, c.Since)
+	}
 	want := []Proposal{
-		{ID: 1, Card: c.ID, Run: "r1", Number: 1, Title: "The first", Text: "foo.go:12 panics on nil."},
-		{ID: 2, Card: c.ID, Run: "r1", Number: 2, Title: "", Text: "Something else, as written."},
+		{ID: 1, Card: c.ID, Run: "r1", Number: 1, Title: "The first", Text: "foo.go:12 panics on nil.", At: end},
+		{ID: 2, Card: c.ID, Run: "r1", Number: 2, Title: "", Text: "Something else, as written.", At: end},
 	}
 	if !reflect.DeepEqual(open, want) || n != (ProposalCounts{Made: 2}) {
 		t.Errorf("the open proposals %+v and %+v, want %+v", open, n, want)
@@ -348,10 +367,11 @@ func TestProposalsOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	r1, r3 := endOf(t, s, one.ID, "r1"), endOf(t, s, one.ID, "r3")
 	want := []Proposal{
-		{ID: 1, Card: one.ID, Run: "r1", Number: 1, Title: "The first", Text: "foo.go:12 panics on nil.", Dismissed: true, Note: "No."},
-		{ID: 2, Card: one.ID, Run: "r1", Number: 2, Title: "", Text: "Something else, as written."},
-		{ID: 4, Card: one.ID, Run: "r3", Number: 1, Title: "Third", Text: "y", Made: made.ID},
+		{ID: 1, Card: one.ID, Run: "r1", Number: 1, Title: "The first", Text: "foo.go:12 panics on nil.", Dismissed: true, Note: "No.", At: r1},
+		{ID: 2, Card: one.ID, Run: "r1", Number: 2, Title: "", Text: "Something else, as written.", At: r1},
+		{ID: 4, Card: one.ID, Run: "r3", Number: 1, Title: "Third", Text: "y", Made: made.ID, At: r3},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the proposals on card %d are %+v, want %+v", one.ID, got, want)
