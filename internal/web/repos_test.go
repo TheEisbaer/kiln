@@ -152,7 +152,7 @@ func TestPublishingPerRepo(t *testing.T) {
 // in the board, in order, beside Kiln's own copy, and none for an instance
 // told no repos. A card in the backlog or in done is not in progress. The
 // instance's limit counts the card in spec and not the one at the Git host,
-// and the page has the line of the limits.
+// and the page has the lines of the limits.
 func TestBoardRepos(t *testing.T) {
 	f := newLimitsFixture(t, store.Limits{Repos: map[string]int{"kiln": 1}, Instance: 4}, "kiln", "second")
 	for _, st := range []store.State{{Stage: store.Review, WaitsFor: store.Host}, {Stage: store.Spec, WaitsFor: store.Approval},
@@ -178,7 +178,7 @@ func TestBoardRepos(t *testing.T) {
 		t.Errorf("the board's JSON has instance_limit %#v, want %#v", got, want)
 	}
 	page := f.do(t, "GET", "/", "").Body.String()
-	for _, part := range []string{`id="limits"`, `"In progress: "`, `" not yet ready to merge"`} {
+	for _, part := range []string{`id="limits"`, `"In progress"`, `", limit "`} {
 		if !strings.Contains(page, part) {
 			t.Errorf("the page lacks %s", part)
 		}

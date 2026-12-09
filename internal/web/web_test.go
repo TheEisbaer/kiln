@@ -1371,3 +1371,29 @@ func TestPageLaterFeedback(t *testing.T) {
 		t.Errorf("the page does not split the reason of later feedback by %q", store.LaterFeedbackReason)
 	}
 }
+
+// TestFramePage holds the page to its frame: the sidebar, the toolbar and the
+// content with its two screens, the view kept for a reload, the search, New
+// card with its shortcut, Phosphor's icons with their notice, and glass on
+// the sidebar and the toolbar alone (rule 3 of docs/ui-standard.md).
+func TestFramePage(t *testing.T) {
+	body := newFixture(t).do(t, "GET", "/", "").Body.String()
+	for _, want := range []string{
+		`id="sidebar"`, `id="toolbar"`, `id="content"`, `id="inbox-screen"`, `id="board-screen"`,
+		`data-go`, `aria-current`, `"kiln-view"`, `id="q"`, `New card (⌘N)`,
+		`const ICONS`, `phosphor-icons/core`, `2b75f3ad12b420c9504ef05df8d2564a28f8500e`, `Permission is hereby granted`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+	var glass []string
+	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+		if strings.Contains(m[1], "glass") {
+			glass = append(glass, m[1])
+		}
+	}
+	if want := []string{"sidebar glass", "toolbar glass"}; !slices.Equal(glass, want) {
+		t.Errorf("the classes with glass are %q, want %q", glass, want)
+	}
+}

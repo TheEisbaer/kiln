@@ -139,7 +139,7 @@ func uiShotNames(fixtures []uiFixture) []string {
 			for _, s := range uiSchemes {
 				for _, w := range uiWidths {
 					base := f.name + "-" + e + "-" + s + "-" + w
-					names = append(names, base+".png")
+					names = append(names, base+".png", base+"-board.png")
 					if f.card() != "" {
 						names = append(names, base+"-card.png")
 					}
