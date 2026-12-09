@@ -1462,7 +1462,8 @@ func TestPageLaterFeedback(t *testing.T) {
 // TestFramePage holds the page to its frame: the sidebar, the toolbar and the
 // content with its two screens, the view kept for a reload, the search, New
 // card with its shortcut, Phosphor's icons with their notice, and glass on
-// the sidebar and the toolbar alone (rule 3 of docs/ui-standard.md).
+// the floating layer alone: the sidebar, the toolbar, and the sheets and
+// alerts (rule 3 of docs/ui-standard.md).
 func TestFramePage(t *testing.T) {
 	body := newFixture(t).do(t, "GET", "/", "").Body.String()
 	for _, want := range []string{
@@ -1476,11 +1477,14 @@ func TestFramePage(t *testing.T) {
 	}
 	var glass []string
 	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
-		if strings.Contains(m[1], "glass") {
+		if !strings.Contains(m[1], "glass") {
+			continue
+		}
+		if m[1] != "sheet glass" && m[1] != "sheet glass alert" {
 			glass = append(glass, m[1])
 		}
 	}
 	if want := []string{"sidebar glass", "toolbar glass"}; !slices.Equal(glass, want) {
-		t.Errorf("the classes with glass are %q, want %q", glass, want)
+		t.Errorf("the classes with glass, sheets and alerts apart, are %q, want %q", glass, want)
 	}
 }

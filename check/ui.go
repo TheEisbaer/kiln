@@ -23,7 +23,8 @@ import (
 const uiStep = "the page in Chromium and WebKit with the fixtures"
 
 // The screenshots: every fixture of internal/web/testdata/ui, in each engine,
-// scheme and width, and the card's page of each fixture that has a card.
+// scheme and width, and for each fixture that has a card its inspector, a
+// sheet and an alert.
 var (
 	uiFixtureNames = []string{"normal", "worst", "empty"}
 	uiEngines      = []string{"chromium", "webkit"}
@@ -146,7 +147,7 @@ func uiShotNames(fixtures []uiFixture) []string {
 					base := f.name + "-" + e + "-" + s + "-" + w
 					names = append(names, base+".png", base+"-board.png")
 					if f.card() != "" {
-						names = append(names, base+"-card.png")
+						names = append(names, base+"-card.png", base+"-card-sheet.png", base+"-card-alert.png")
 					}
 				}
 			}
