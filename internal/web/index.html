@@ -513,10 +513,46 @@ button:disabled { opacity: .55; cursor: default; }
 .btn.primary { background: var(--accent); color: var(--accent-text); font-weight: 500; }
 .btn.primary:hover { background: var(--accent); filter: brightness(1.08); }
 .btn.danger { color: var(--red); }
-.inspector .order { font-size: var(--fs-12); color: var(--label-2); overflow-wrap: anywhere; }
-.inspector .order a, .inspector .timeline a { color: var(--accent); text-decoration: none; }
-/* The cost wraps between its parts, each unbroken */
-.inspector #p-cost { white-space: normal; }
+/* The inspector's tabs: a segmented control under the moves, as in the
+   mockup of 2026-12-08. It scrolls sideways with no bar when it has no room,
+   faded on the side where more tabs are (more-l, more-r); a label is never
+   cut, and a selection changes no width: one font weight, and the selected
+   tab is marked by its background only (rules 7 and 8). Nothing animates
+   (rule 6). */
+.cv-tabs { display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--fill); width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.cv-tabs.more-r { mask-image: linear-gradient(to left, transparent, #000 28px); }
+.cv-tabs.more-l { mask-image: linear-gradient(to right, transparent, #000 28px); }
+.cv-tabs.more-l.more-r { mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.cv-tabs [role="tab"] { flex: 1 0 auto; font-weight: 500; border: 0; background: none; height: 24px; padding: 0 4px; border-radius: 999px; font-size: var(--fs-12); color: var(--label); display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; cursor: default; }
+.cv-tabs [role="tab"][aria-selected="true"] { background: var(--seg-on); box-shadow: var(--shadow-tile); }
+/* The count and the live dot are drawn by ::after and ::before, so that the
+   label's text stays one line of text to rule 8's measure. */
+.cv-tabs [data-n]::after { content: attr(data-n); flex: none; min-width: 16px; padding: 0 5px; border-radius: 999px; background: var(--fill-2); color: var(--label-2); font-size: var(--fs-10); font-weight: 700; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+.cv-tabs .live::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+.cv-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.cv-panel > * { min-width: 0; }
+.cv-panel > :empty { display: none; }
+.cv-panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+/* The card's facts: a term and its value per row. */
+.cv-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; font-size: var(--fs-12); margin: 0; }
+.cv-facts dt { color: var(--label-2); }
+.cv-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.cv-facts .row, .cv-facts .rows { display: contents; }
+.cv-facts .parts { color: var(--label-2); }
+.cv-facts a, .inspector .timeline a { color: var(--accent); text-decoration: none; }
+/* A reviewer's comments, as Kiln read them: text that wraps, never sideways */
+.comments { display: grid; gap: 14px; }
+.comments .read { font-size: var(--fs-12); color: var(--label-2); }
+pre.output.comment { max-height: none; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comments .after { margin: 0; font-size: var(--fs-12); color: var(--label-2); }
+/* The runs, newest first */
+.runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.runs .id { font-family: var(--mono); font-size: 11.5px; color: var(--text); overflow-wrap: anywhere; }
+.runs .line { font-size: var(--fs-12); color: var(--label-2); overflow-wrap: anywhere; }
+.runs .why { font-size: 12.5px; color: var(--text-2); margin-top: 2px; overflow-wrap: anywhere; }
+.runs .reached { margin-top: 2px; }
+.runs .reached .facts { display: flex; flex-wrap: wrap; gap: 0 6px; }
+.runs .reached .fact:not(:last-child)::after { content: "\00a0·"; color: var(--faint); }
 .inspector .section { margin-top: 0; }
 .inspector .timeline .run { overflow-wrap: anywhere; }
 /* A document's table fits the pane: it takes its width, and its cells wrap */
@@ -637,9 +673,6 @@ pre.output {
   background: var(--surface); border: 1px solid var(--line-soft); border-radius: 8px;
 }
 .timeline .run { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
-.timeline .reached { margin-top: 2px; }
-.timeline .reached .facts { display: flex; gap: 0 6px; }
-.timeline .reached .fact:not(:last-child)::after { content: "\00a0·"; color: var(--faint); }
 .timeline .words { font-size: 12.5px; color: var(--text-2); margin-top: 4px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line)); }
 
 /* Sheets and alerts: modal dialogs on glass that stays at least 80% opaque,
@@ -779,14 +812,22 @@ dialog.sheet::backdrop { transition: opacity .2s ease; }
     <h1 class="cv-title" id="p-title" dir="auto"></h1>
     <div class="cv-state" id="p-state"></div>
     <div class="cv-acts" id="p-moves"></div>
-    <div class="order" id="p-order"></div>
-    <div class="cost" id="p-cost"></div>
-    <div class="cost" id="p-interventions"></div>
-    <div id="p-note"></div>
-    <div id="p-live"></div>
-    <div id="p-docs"></div>
-    <div class="section"><h2>The card</h2><pre class="cardtext" id="p-text"></pre></div>
-    <div class="section"><h2>History</h2><ol class="timeline" id="p-history"></ol></div>
+    <div class="cv-tabs" id="p-tabs" role="tablist" aria-label="Parts of the card" hidden></div>
+    <div class="cv-panel" role="tabpanel" id="p-panel-overview" aria-labelledby="p-tab-overview" tabindex="0">
+      <dl class="cv-facts" id="p-facts">
+        <div class="row" id="p-cost-row" hidden><dt>Cost</dt><dd id="p-cost"></dd></div>
+        <div class="row" id="p-interventions-row" hidden><dt>Interventions</dt><dd id="p-interventions"></dd></div>
+        <div class="rows" id="p-order"></div>
+      </dl>
+      <div id="p-note"></div>
+      <div id="p-findings"></div>
+      <div class="section"><h2>The card</h2><pre class="cardtext" id="p-text"></pre></div>
+      <div class="section"><h2>History</h2><ol class="timeline" id="p-history"></ol></div>
+    </div>
+    <div class="cv-panel" role="tabpanel" id="p-panel-comments" aria-labelledby="p-tab-comments" tabindex="0" hidden><div id="p-comments"></div></div>
+    <div class="cv-panel" role="tabpanel" id="p-panel-documents" aria-labelledby="p-tab-documents" tabindex="0" hidden><div id="p-docs"></div></div>
+    <div class="cv-panel" role="tabpanel" id="p-panel-change" aria-labelledby="p-tab-change" tabindex="0" hidden><div id="p-change"></div></div>
+    <div class="cv-panel" role="tabpanel" id="p-panel-runs" aria-labelledby="p-tab-runs" tabindex="0" hidden><div id="p-live"></div><div id="p-runs"></div></div>
   </div>
 </aside>
 <dialog id="dialog" class="sheet glass" aria-labelledby="d-title">
@@ -2175,8 +2216,13 @@ function renderMissing(id) {
   $("p-pr").hidden = true;
   $("p-state").replaceChildren();
   $("p-title").textContent = "There is no card #" + id + ".";
-  for (const k of ["p-order", "p-cost", "p-interventions", "p-moves", "p-note", "p-live", "p-docs", "p-history"]) $(k).replaceChildren();
+  for (const k of ["p-order", "p-cost", "p-interventions", "p-moves", "p-note", "p-findings", "p-comments", "p-live", "p-runs", "p-docs", "p-change", "p-history"]) $(k).replaceChildren();
+  $("p-cost-row").hidden = true;
+  $("p-interventions-row").hidden = true;
   $("p-text").textContent = "";
+  $("p-tabs").replaceChildren();
+  $("p-tabs").hidden = true;
+  showPanel("overview");
   cardKeys = {};
 }
 
@@ -2190,7 +2236,7 @@ function part(name, value, render) {
 
 function renderCard(c) {
   skew = Date.parse(c.now) - Date.now();
-  part("head", [c.id, c.title, c.stage, manyRepos, c.repo, c.pull_request, c.cost && c.cost.label, c.interventions], () => {
+  part("head", [c.id, c.title, c.stage, manyRepos, c.repo, c.pull_request], () => {
     const stage = $("p-stage");
     stage.className = "chip stage " + c.stage;
     stage.replaceChildren(el("span", "dot " + c.stage), document.createTextNode(STAGE_NAME[c.stage]));
@@ -2208,27 +2254,9 @@ function renderCard(c) {
     if (pr.hidden) pr.removeAttribute("href"); else pr.href = address;
     if (!pr.firstChild) pr.append(icon("external"));
     $("p-title").textContent = c.title || "(no title)";
-    // The cost wraps between its parts: each amount keeps to its name.
-    $("p-cost").textContent = c.cost ? c.cost.label.replace(/ (?=\$)/g, "\u00a0") : "";
-    $("p-interventions").textContent = interventionsText(c.interventions);
   });
-  part("order", [c.repo, manyRepos, c.predecessors, c.queued_for, c.fixes, c.fixed_by, c.work_item, c.origin, c.later], () => {
-    const o = $("p-order");
-    const lines = [];
-    if (manyRepos) lines.push([document.createTextNode("In " + c.repo)]);
-    if (c.predecessors.length) lines.push([document.createTextNode("After " + cardList(c.predecessors) + (c.queued_for.length ? SEP + "waits for " + cardList(c.queued_for) : ""))]);
-    if (c.fixes) lines.push([document.createTextNode("Fixes card "), cardLink(c.fixes)]);
-    if (c.work_item) lines.push([document.createTextNode("Work item #" + c.work_item)]);
-    if (c.fixed_by.length) lines.push(linkList(c.fixed_by.length > 1 ? "Fixed by cards " : "Fixed by card ", c.fixed_by));
-    if (c.origin) lines.push([document.createTextNode("Split from card "), cardLink(c.origin)]);
-    if (c.later.length) lines.push(linkList(c.later.length > 1 ? "Split into cards " : "Split into card ", c.later));
-    o.replaceChildren();
-    lines.forEach((nodes, i) => {
-      if (i) o.append(document.createTextNode(SEP));
-      o.append(...nodes);
-    });
-    o.hidden = !lines.length;
-  });
+  part("tabs", [tabsOf(c), feedbackOf(c).length, !!c.run], () => renderTabs(c));
+  part("facts", [c.cost && c.cost.label, c.interventions, c.repo, manyRepos, c.predecessors, c.queued_for, c.fixes, c.fixed_by, c.work_item, c.origin, c.later], () => renderFacts(c));
   const last = c.history[c.history.length - 1];
   part("state", [c.stage, c.waits_for, c.reason, c.run, c.dropped, c.note, c.publishing, c.pull_request, c.merged, c.send_backs, c.queued_for, last && last.note], () => {
     const box = $("p-state");
@@ -2259,10 +2287,22 @@ function renderCard(c) {
     n.append(el("div", "label", "Your note to the " + STAGE_NAME[c.stage].toLowerCase() + " run"), el("div", "words", c.note));
     box.append(n);
   });
+  part("findings", [needsYou(c) && sentBack(c), c.documents], () => {
+    const box = $("p-findings");
+    box.replaceChildren();
+    if (!needsYou(c) || !sentBack(c)) return;
+    const sec = el("div", "section");
+    const doc = el("div", "doc");
+    doc.append(markdown(c.documents[c.documents.length - 1].text));
+    sec.append(el("h2", null, "Review's findings"), doc);
+    box.append(sec);
+  });
+  part("comments", [feedbackOf(c), feedbackCard(c)], () => renderComments(c));
   part("live", c.run, () => {
     const box = $("p-live");
     box.replaceChildren();
     shownActivity = [];
+    logFollows = true;
     if (!c.run) return;
     const sec = el("div", "section");
     const h = el("h2", null, "The run in flight");
@@ -2279,10 +2319,189 @@ function renderCard(c) {
     box.append(sec);
   });
   if (c.run) renderActivity(c.activity);
-  part("docs", [c.documents, c.change], () => renderDocuments(c.documents, c.change));
+  part("docs", c.documents, () => renderDocuments(c.documents || []));
+  part("change", c.change, () => $("p-change").replaceChildren(...(c.change ? [renderChange(c.change)] : [])));
   part("text", c.text, () => { $("p-text").textContent = c.text; });
-  part("history", [c.history, c.runs], () => renderHistory(c.history, c.runs));
+  part("history", c.history, () => renderHistory(c.history));
+  part("runs", c.runs, () => renderRuns(c.runs || []));
   tickClocks();
+}
+
+// The inspector's tabs, in this order, each only when the card has what it
+// shows (tabsOf). check/ui.go's uiTabs holds the same rule for the fixtures.
+const TABS = ["overview", "comments", "documents", "change", "runs"];
+const TAB_NAME = { overview: "Overview", comments: "Comments", documents: "Documents", change: "Change", runs: "Runs" };
+// chosenTab is the tab chosen last, for the page's life: a card without it
+// shows Overview, and the next card with it shows it again.
+let chosenTab = "overview";
+
+// feedbackOf is the history's entries that keep a reviewer's comments: a
+// reason of the store's ReviewReason or LaterFeedbackReason, followed by an
+// empty line and a fenced block.
+function feedbackOf(c) {
+  return (c.history || []).filter((e) => [REVIEW_FEEDBACK, LATER_FEEDBACK].some((p) => (e.reason || "").startsWith(p + "\n\n```")));
+}
+
+function tabsOf(c) {
+  const has = {
+    overview: true,
+    comments: feedbackOf(c).length > 0,
+    documents: (c.documents || []).length > 0,
+    change: !!c.change,
+    runs: (c.runs || []).length > 0 || !!c.run,
+  };
+  return TABS.filter((t) => has[t]);
+}
+
+// renderTabs draws the strip, hidden with Overview alone, and shows the
+// chosen tab's panel, or Overview's when the card lacks it.
+function renderTabs(c) {
+  const strip = $("p-tabs");
+  const tabs = tabsOf(c);
+  strip.replaceChildren();
+  for (const t of tabs) {
+    const b = el("button");
+    b.type = "button";
+    b.id = "p-tab-" + t;
+    b.dataset.tab = t;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-controls", "p-panel-" + t);
+    if (t === "runs" && c.run) {
+      b.classList.add("live");
+      b.append(document.createTextNode("Run"));
+      b.setAttribute("aria-label", "Run, in flight");
+    } else b.append(document.createTextNode(TAB_NAME[t]));
+    if (t === "comments") {
+      const n = feedbackOf(c).length;
+      b.dataset.n = num(n);
+      b.setAttribute("aria-label", "Comments, " + num(n));
+    }
+    strip.append(b);
+  }
+  strip.hidden = tabs.length < 2;
+  const shown = tabs.includes(chosenTab) ? chosenTab : "overview";
+  showPanel(shown);
+  // The shown tab is in view, without scrolling anything but the strip.
+  const s = strip.getBoundingClientRect(), b = $("p-tab-" + shown).getBoundingClientRect();
+  if (b.right > s.right) strip.scrollLeft += b.right - s.right;
+  else if (b.left < s.left) strip.scrollLeft -= s.left - b.left;
+  moreOf(strip);
+}
+
+// showPanel shows one tab's panel and hides the others; only the selected
+// tab is in the Tab order.
+function showPanel(tab) {
+  const log = $("p-log");
+  if (log) logFollows = logAtBottom(log);
+  for (const t of TABS) {
+    $("p-panel-" + t).hidden = t !== tab;
+    const b = $("p-tab-" + t);
+    if (!b) continue;
+    b.setAttribute("aria-selected", String(t === tab));
+    b.tabIndex = t === tab ? 0 : -1;
+  }
+  if (log && logFollows) log.scrollTop = log.scrollHeight;
+}
+
+function selectTab(tab, focus) {
+  const b = $("p-tab-" + tab);
+  if (!b) return;
+  chosenTab = tab;
+  showPanel(tab);
+  b.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (focus) b.focus();
+}
+
+// moreOf fades the strip on each side where more tabs are.
+function moreOf(strip) {
+  strip.classList.toggle("more-l", strip.scrollLeft > 1);
+  strip.classList.toggle("more-r", strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1);
+}
+
+// factRow is a row of the card's facts: its term and its value.
+function factRow(term, nodes) {
+  const row = el("div", "row");
+  const dd = el("dd");
+  dd.append(...nodes);
+  row.append(el("dt", null, term), dd);
+  return row;
+}
+
+// renderFacts fills the card's facts, only those with a value: the cost with
+// its stages, read from its label, the interventions, and how the card
+// stands to others.
+function renderFacts(c) {
+  const cost = $("p-cost");
+  cost.replaceChildren();
+  cost.removeAttribute("title");
+  if (c.cost) {
+    const m = c.cost.label.match(/^Claude Code's estimate: (.*?)(?: \((.*)\))?$/);
+    cost.title = c.cost.label;
+    if (!m) cost.textContent = c.cost.label;
+    else {
+      cost.append(document.createTextNode(m[1]));
+      // Each stage keeps to its amount; the stages wrap between them.
+      if (m[2]) cost.append(el("span", "parts", SEP + m[2].split(", ").map((p) => p.replace(/ (?=\$)/g, "\u00a0")).join(SEP)));
+    }
+  }
+  $("p-cost-row").hidden = !c.cost;
+  $("p-interventions").textContent = c.interventions > 0 ? num(c.interventions) : "";
+  $("p-interventions-row").hidden = !(c.interventions > 0);
+  const rows = [];
+  if (manyRepos) rows.push(factRow("Repo", [c.repo]));
+  if (c.predecessors.length) {
+    const nodes = linkList("", c.predecessors);
+    if (c.queued_for.length) nodes.push(...linkList(SEP + "waits for ", c.queued_for));
+    rows.push(factRow("After", nodes));
+  }
+  if (c.fixes) rows.push(factRow("Fixes", [cardLink(c.fixes)]));
+  if (c.fixed_by.length) rows.push(factRow("Fixed by", linkList("", c.fixed_by)));
+  if (c.origin) rows.push(factRow("Split from", [cardLink(c.origin)]));
+  if (c.later.length) rows.push(factRow("Split into", linkList("", c.later)));
+  // Kiln links no work item itself: its number, as the Git host writes it.
+  if (c.work_item) rows.push(factRow("Work item", ["#" + c.work_item]));
+  $("p-order").replaceChildren(...rows);
+  $("p-facts").hidden = !c.cost && !(c.interventions > 0) && !rows.length;
+}
+
+// renderComments shows each read of a reviewer's comments, newest first,
+// with when Kiln read it, as the text Kiln kept.
+function renderComments(c) {
+  const box = $("p-comments");
+  box.replaceChildren();
+  const reads = feedbackOf(c).reverse();
+  if (!reads.length) return;
+  const all = el("div", "comments");
+  for (const e of reads) {
+    const read = el("div");
+    read.append(el("div", "read", "Read " + when(e.at) + (e.reason.startsWith(LATER_FEEDBACK) ? SEP + "after Kiln's first look" : "")),
+      el("pre", "output comment", reasonParts(e.reason).output));
+    all.append(read);
+  }
+  // After "Back to the Git host" a later run is not told these comments.
+  if (feedbackCard(c)) all.append(el("p", "after", "“" + MOVES["send-back"] + "” gives the run these comments and your note."));
+  box.append(all);
+}
+
+// renderRuns lists every run, newest first: its model, effort, ending and
+// start, and the hosts it reached.
+function renderRuns(runs) {
+  const box = $("p-runs");
+  box.replaceChildren();
+  if (!runs.length) return;
+  const sec = el("div", "section");
+  sec.append(el("h2", null, "Runs"));
+  const ol = el("ol", "runs");
+  for (const r of runs.slice().reverse()) {
+    const li = el("li");
+    const bits = [r.model, r.effort, r.ending || "in flight"];
+    if (r.started) bits.push(when(r.started));
+    li.append(el("div", "id", r.id), el("div", "line", bits.filter(Boolean).join(SEP)));
+    reachedInto(li, r);
+    ol.append(li);
+  }
+  sec.append(ol);
+  box.append(sec);
 }
 
 // stateWhy is the reason under the card's state, whole: where its publishing
@@ -2767,7 +2986,7 @@ function sameActivity(a, b) { return a.at === b.at && a.kind === b.kind && a.tex
 function renderActivity(list) {
   const log = $("p-log");
   if (!log) return;
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
+  const atBottom = logAtBottom(log);
   let from = 0;
   if (shownActivity.length) {
     const last = shownActivity[shownActivity.length - 1];
@@ -2784,6 +3003,15 @@ function renderActivity(list) {
   if (atBottom) log.scrollTop = log.scrollHeight;
 }
 
+// logFollows is whether the live log was at its bottom when its tab was
+// last shown: a hidden log has no scroll of its own, so it keeps following
+// by this, and is put at its bottom when Runs is shown again.
+let logFollows = true;
+function logAtBottom(log) {
+  if (!log.getClientRects().length) return logFollows;
+  return log.scrollHeight - log.scrollTop - log.clientHeight < 24;
+}
+
 // specNote shows the developer's note on approving a spec, as text, under it.
 function specNote(note) {
   const n = el("div", "yournote");
@@ -2792,16 +3020,13 @@ function specNote(note) {
 }
 
 // renderDocuments shows the card's documents, newest first, each kind under
-// its heading with its earlier ones folded, and the change on the card's
-// branch before the spec it builds.
-function renderDocuments(docs, change) {
+// its heading with its earlier ones folded.
+function renderDocuments(docs) {
   const box = $("p-docs");
   box.replaceChildren();
   const kinds = [];
   for (const d of docs.slice().reverse()) if (!kinds.includes(d.kind)) kinds.push(d.kind);
-  let changeShown = !change;
   for (const kind of kinds) {
-    if (kind === "spec" && !changeShown) { box.append(renderChange(change)); changeShown = true; }
     const of = docs.filter((d) => d.kind === kind);
     const newest = of[of.length - 1];
     const sec = el("div", "section");
@@ -2825,7 +3050,6 @@ function renderDocuments(docs, change) {
     }
     box.append(sec);
   }
-  if (!changeShown) box.append(renderChange(change));
 }
 
 function size(n) {
@@ -2936,11 +3160,12 @@ function diffView(diff, workflows) {
 // marked.
 const SENT_MARK = "64 KiB";
 
-// bytesText says a number of bytes in B, KiB or MiB.
+// bytesText says a number of bytes in B, KiB or MiB, with a thousands
+// separator: "3,277 MiB".
 function bytesText(n) {
   if (n < 1024) return n + " B";
   const [v, unit] = n < 1 << 20 ? [n / 1024, " KiB"] : [n / (1 << 20), " MiB"];
-  return (v < 10 ? v.toFixed(1) : Math.round(v)) + unit;
+  return (v < 10 ? v.toFixed(1) : num(Math.round(v))) + unit;
 }
 
 // reachedInto lists the hosts a run reached through its way out, one row of
@@ -2953,19 +3178,19 @@ function reachedInto(li, r) {
   for (const h of r.reached) {
     const cls = h.marked ? "failed" : "";
     const facts = [[(cls ? cls + " " : "") + "mono", h.host],
-      [cls, h.connections === 1 ? "1 connection" : h.connections + " connections"],
+      [cls, h.connections === 1 ? "1 connection" : num(h.connections) + " connections"],
       [cls, bytesText(h.sent) + " sent"],
       [cls, bytesText(h.received) + " received"]];
-    if (h.not_counted > 0) facts.push([cls, h.not_counted + " not counted", "connections whose end the way out did not write: their bytes are not in the totals"]);
+    if (h.not_counted > 0) facts.push([cls, num(h.not_counted) + " not counted", "connections whose end the way out did not write: their bytes are not in the totals"]);
     if (h.marked) facts.push(["failed", "sent over " + SENT_MARK]);
     box.append(factsOf(facts));
   }
   li.append(box);
 }
 
-function renderHistory(history, runs) {
-  const byRun = {};
-  for (const r of runs || []) byRun[r.id] = r;
+// renderHistory lists the card's history, newest first; the hosts a run
+// reached are under the run in Runs.
+function renderHistory(history) {
   const ol = $("p-history");
   ol.replaceChildren();
   for (const e of history.slice().reverse()) {
@@ -2992,7 +3217,6 @@ function renderHistory(history, runs) {
     else if (e.cause === "developer") { if (e.note) li.append(el("div", "words", e.note)); }
     else if (e.reason) { const w = el("div", "why"); reasonInto(w, e.reason, "", true); li.append(w); }
     if (e.run) li.append(el("div", "run", e.run));
-    if (e.cause === "run" && e.run) reachedInto(li, byRun[e.run]);
     ol.append(li);
   }
 }
@@ -3256,6 +3480,25 @@ $("drop").addEventListener("close", () => { dropFor = null; blurAfter(); });
 $("p-close").append(icon("close"));
 $("p-close").addEventListener("click", closeCard);
 $("p-wide").addEventListener("click", () => { wide = !wide; layoutWide(); });
+// The tabs: a click or a key selects one. Arrows, Home and End move between
+// them and select the one they reach (WAI-ARIA's tabs, automatic activation),
+// on the strip only.
+$("p-tabs").addEventListener("click", (e) => {
+  const b = e.target.closest('[role="tab"]');
+  if (b) selectTab(b.dataset.tab, false);
+});
+$("p-tabs").addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const tabs = [...$("p-tabs").querySelectorAll('[role="tab"]')];
+  const i = tabs.indexOf(document.activeElement), n = tabs.length;
+  if (i < 0) return;
+  const to = { ArrowLeft: (i + n - 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  selectTab(tabs[to].dataset.tab, true);
+});
+$("p-tabs").addEventListener("scroll", () => moreOf($("p-tabs")), { passive: true });
+new ResizeObserver(() => moreOf($("p-tabs"))).observe($("p-tabs"));
 window.addEventListener("resize", layoutWide);
 window.addEventListener("hashchange", fromHash);
 // Escape closes an open sheet or alert first, by the browser's cancel; the

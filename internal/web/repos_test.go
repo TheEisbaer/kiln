@@ -224,12 +224,12 @@ func TestCreateUnderLimit(t *testing.T) {
 
 // TestReposPage holds the page's parts for more than one repo: the dialog's
 // field Repo and what addCard sends, each option's cards in progress, the
-// card page's "In" and the tile's label.
+// card's fact Repo and the tile's label.
 func TestReposPage(t *testing.T) {
 	page := newFixture(t).do(t, "GET", "/", "").Body.String()
 	for _, want := range []string{
 		`id="d-repo"`, `<label for="d-repo">Repo</label>`, `body.repo = $("d-repo").value`, `" in progress"`,
-		`"In " + c.repo`, `el("span", "repo", c.repo)`, `.tile .t-top .repo`,
+		`factRow("Repo", [c.repo])`, `el("span", "repo", c.repo)`, `.tile .t-top .repo`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %s", want)

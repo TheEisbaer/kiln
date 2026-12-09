@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/TheEisbaer/kiln/internal/store"
 	"github.com/TheEisbaer/kiln/internal/web"
 )
 
@@ -140,8 +141,8 @@ func TestUIShots(t *testing.T) {
 		fixtures = append(fixtures, f)
 	}
 	names := uiShotNames(fixtures)
-	if len(names) != 144 {
-		t.Fatalf("%d names, want 144", len(names))
+	if len(names) != 240 {
+		t.Fatalf("%d names, want 240", len(names))
 	}
 	argsFile := filepath.Join(t.TempDir(), "args")
 	t.Setenv("UI_ARGS", argsFile)
@@ -162,7 +163,7 @@ func TestUIShots(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := "144 screenshots in " + dir; !strings.Contains(out, want) {
+		if want := "240 screenshots in " + dir; !strings.Contains(out, want) {
 			t.Errorf("the output lacks %q:\n%s", want, out)
 		}
 		args, err := os.ReadFile(argsFile)
@@ -173,7 +174,7 @@ func TestUIShots(t *testing.T) {
 		if len(lines) != 5 || lines[0] != filepath.Join("..", "check", "ui", "shots.js") || lines[1] != dir {
 			t.Fatalf("node's arguments are %q", lines)
 		}
-		for i, want := range []string{"normal=http://127.0.0.1:*=35", "worst=http://127.0.0.1:*=2018", "empty=http://127.0.0.1:*"} {
+		for i, want := range []string{"normal=http://127.0.0.1:*=35=overview,documents,runs", "worst=http://127.0.0.1:*=2018=overview,comments,documents,change,runs", "empty=http://127.0.0.1:*"} {
 			if ok, _ := filepath.Match(want, lines[2+i]); !ok {
 				t.Errorf("node's argument %q does not match %q", lines[2+i], want)
 			}
@@ -182,7 +183,7 @@ func TestUIShots(t *testing.T) {
 
 	t.Run("a file missing", func(t *testing.T) {
 		_, _, err := shots(t, "empty-webkit-dark-800.png", "")
-		if err == nil || !strings.Contains(err.Error(), "1 of 144 screenshots are missing") || !strings.Contains(err.Error(), "\nempty-webkit-dark-800.png") {
+		if err == nil || !strings.Contains(err.Error(), "1 of 240 screenshots are missing") || !strings.Contains(err.Error(), "\nempty-webkit-dark-800.png") {
 			t.Errorf("the error is %v, want empty-webkit-dark-800.png named as missing", err)
 		}
 	})
@@ -286,5 +287,53 @@ func TestUIMeasures(t *testing.T) {
 	}
 	if t.Failed() {
 		t.Logf("the output:\n%s", got)
+	}
+}
+
+// TestUITabs holds uiTabs to the page's rule for the inspector's tabs, on the
+// fixtures and on small answers.
+func TestUITabs(t *testing.T) {
+	for name, want := range map[string]string{
+		"normal": "overview,documents,runs",
+		"worst":  "overview,comments,documents,change,runs",
+	} {
+		f, err := readUIFixture(filepath.Join("..", "internal", "web", "testdata", "ui", name), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(f.tabs, ","); got != want {
+			t.Errorf("fixture %s: the tabs are %s, want %s", name, got, want)
+		}
+	}
+	entry := func(reason string) string {
+		b, err := json.Marshal(reason)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return `{"history":[{"reason":"exit 0, result success, 1 turns, $0.0100, not saved"},{"reason":` + string(b) + `}]}`
+	}
+	fence := "\n\n```text\n=== someone, 2026-12-09T10:00:00Z\nthe text\n```"
+	for card, want := range map[string]string{
+		`{}`:         "overview",
+		`{"run":{}}`: "overview,runs",
+		`{"run":null,"change":null,"runs":null,"documents":[]}`:                       "overview",
+		`{"documents":[{"kind":"spec"}],"change":{"branch":"b"},"runs":[{"id":"r"}]}`: "overview,documents,change,runs",
+		entry(store.ReviewReason):                                "overview",
+		entry(store.ReviewReason + fence):                        "overview,comments",
+		entry(store.LaterFeedbackReason + fence):                 "overview,comments",
+		entry(store.CheckFailedReason + fence):                   "overview",
+		entry("an editor's note: " + store.ReviewReason + fence): "overview",
+	} {
+		tabs, err := uiTabs([]byte(card))
+		if err != nil {
+			t.Errorf("%s: %v", card, err)
+			continue
+		}
+		if got := strings.Join(tabs, ","); got != want {
+			t.Errorf("%s: the tabs are %s, want %s", card, got, want)
+		}
+	}
+	if _, err := uiTabs([]byte(`{"history":`)); err == nil {
+		t.Error("an answer that is not JSON gives tabs")
 	}
 }
