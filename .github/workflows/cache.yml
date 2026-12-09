@@ -24,7 +24,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/toolchain.tar
-          key: toolchain-${{ hashFiles('go.mod', 'go.sum', 'images/toolchain/Dockerfile', 'images/toolchain/package.json', 'images/toolchain/package-lock.json') }}
+          key: toolchain-${{ hashFiles('go.mod', 'go.sum', 'images/toolchain/**') }}
       - if: steps.toolchain.outputs.cache-hit == 'true'
         run: |
           docker load --quiet --input "$RUNNER_TEMP/toolchain.tar" ||

@@ -3,8 +3,9 @@
 # libraries, and Go copied in from the official Go image. Both are pinned by
 # digest. Playwright's library below has the image's version, without which
 # it cannot find the image's browsers. Change a pin by a card and record it
-# in docs/dependencies.md. The build context is five files: go.mod, go.sum,
-# this Dockerfile, and images/toolchain/package.json and package-lock.json.
+# in docs/dependencies.md. The build context is go.mod, go.sum and
+# everything under images/toolchain/: a file this image needs goes there, or
+# is go.mod or go.sum.
 FROM mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
 
 # Go as the Go image has it, with that image's environment, and its GOPATH

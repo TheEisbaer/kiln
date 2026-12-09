@@ -168,3 +168,160 @@ func TestKilnUpBuildsItsOwnCheckout(t *testing.T) {
 		t.Errorf("output %q, want %q", out, want)
 	}
 }
+
+// TestKilnUpStopsOffMain runs the start script with a source that is one
+// commit behind main of the instance's copy, which is itself one behind the
+// Git host until the script's own fetch. A stub docker logs its arguments and
+// fails, so that the log shows whether the script got as far as the engine.
+func TestKilnUpStopsOffMain(t *testing.T) {
+	script, err := filepath.Abs("../" + scriptsDir + "/kiln-up")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitEnv := append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid",
+		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid", "GIT_CONFIG_GLOBAL=/dev/null")
+	git := func(t *testing.T, dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = gitEnv
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	// setup returns the source, the copy, the commits A and B, and the
+	// directory of the stubs. The host's main is at B, the copy's and the
+	// source's at A.
+	setup := func(t *testing.T) (src, copy, a, b, stubs string) {
+		dir := t.TempDir()
+		host, src, copy, stubs := filepath.Join(dir, "host.git"), filepath.Join(dir, "src"), filepath.Join(dir, "copy.git"), filepath.Join(dir, "stubs")
+		git(t, dir, "init", "--bare", "--initial-branch=main", host)
+		git(t, dir, "clone", "--quiet", host, src)
+		git(t, src, "switch", "--quiet", "-c", "main")
+		if err := os.MkdirAll(filepath.Join(src, "cmd", "core"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, text := range map[string]string{"go.mod": "module x\n", "cmd/core/main.go": "package main\n"} {
+			if err := os.WriteFile(filepath.Join(src, name), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git(t, src, "add", ".")
+		git(t, src, "commit", "--quiet", "-m", "a")
+		git(t, src, "push", "--quiet", "origin", "main")
+		a = git(t, src, "rev-parse", "HEAD")
+		git(t, dir, "clone", "--quiet", "--bare", host, copy)
+		if err := os.WriteFile(filepath.Join(src, "more"), []byte("more\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		git(t, src, "add", ".")
+		git(t, src, "commit", "--quiet", "-m", "b")
+		git(t, src, "push", "--quiet", "origin", "main")
+		b = git(t, src, "rev-parse", "HEAD")
+		git(t, src, "reset", "--quiet", "--hard", a)
+		git(t, copy, "remote", "set-url", "origin", host)
+		if err := os.Mkdir(stubs, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range map[string]string{
+			"docker": "#!/bin/sh\necho \"$*\" >>\"$DOCKER_LOG\"\nexit 1\n",
+			"shasum": "#!/bin/sh\nexit 0\n",
+		} {
+			if err := os.WriteFile(filepath.Join(stubs, name), []byte(body), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return
+	}
+	run := func(t *testing.T, src, stubs string, extra ...string) (out string, code int, dockerLog string) {
+		t.Helper()
+		log := filepath.Join(t.TempDir(), "docker.log")
+		cmd := exec.Command("sh", script)
+		cmd.Env = append([]string{
+			"PATH=" + stubs + ":" + os.Getenv("PATH"),
+			"HOME=" + t.TempDir(),
+			"KILN_DATA=" + t.TempDir(),
+			"KILN_SOURCE=" + src,
+			"DOCKER_LOG=" + log,
+			"GIT_CONFIG_GLOBAL=/dev/null",
+		}, extra...)
+		b, err := cmd.CombinedOutput()
+		if exit, ok := err.(*exec.ExitError); ok {
+			code = exit.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		l, _ := os.ReadFile(log)
+		return string(b), code, string(l)
+	}
+
+	t.Run("behind main", func(t *testing.T) {
+		src, copy, a, b, stubs := setup(t)
+		out, code, log := run(t, src, stubs, "KILN_REPO="+copy)
+		if code != 2 {
+			t.Errorf("exit %d, want 2; output %q", code, out)
+		}
+		for _, want := range []string{a, b, "on the branch main", "KILN_OFF_MAIN"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("output %q does not hold %q", out, want)
+			}
+		}
+		if log != "" {
+			t.Errorf("docker was called: %q", log)
+		}
+	})
+	t.Run("with KILN_OFF_MAIN=1", func(t *testing.T) {
+		src, copy, a, b, stubs := setup(t)
+		out, _, log := run(t, src, stubs, "KILN_REPO="+copy, "KILN_OFF_MAIN=1")
+		if !strings.HasPrefix(log, "version") {
+			t.Errorf("docker log %q, want a call of version; output %q", log, out)
+		}
+		if !strings.Contains(out, "KILN_OFF_MAIN=1, so the source") || !strings.Contains(out, a) || !strings.Contains(out, "main of Kiln's repo is at "+b) {
+			t.Errorf("output %q", out)
+		}
+	})
+	t.Run("with another value of KILN_OFF_MAIN", func(t *testing.T) {
+		src, copy, _, _, stubs := setup(t)
+		out, code, log := run(t, src, stubs, "KILN_REPO="+copy, "KILN_OFF_MAIN=0")
+		if code != 2 || log != "" || !strings.Contains(out, "KILN_OFF_MAIN") {
+			t.Errorf("exit %d, docker log %q, output %q", code, log, out)
+		}
+	})
+	t.Run("at main", func(t *testing.T) {
+		src, copy, _, b, stubs := setup(t)
+		git(t, src, "pull", "--quiet", "--ff-only")
+		if got := git(t, src, "rev-parse", "HEAD"); got != b {
+			t.Fatalf("the source is at %s, want %s", got, b)
+		}
+		out, _, log := run(t, src, stubs, "KILN_REPO="+copy)
+		if !strings.HasPrefix(log, "version") {
+			t.Errorf("docker log %q, want a call of version; output %q", log, out)
+		}
+	})
+	t.Run("a source that is not a checkout", func(t *testing.T) {
+		src, copy, _, _, stubs := setup(t)
+		if err := os.RemoveAll(filepath.Join(src, ".git")); err != nil {
+			t.Fatal(err)
+		}
+		out, code, log := run(t, src, stubs, "KILN_REPO="+copy)
+		if code != 2 || log != "" || !strings.Contains(out, "not a Git checkout") {
+			t.Errorf("exit %d, docker log %q, output %q", code, log, out)
+		}
+	})
+	t.Run("with KILN_SETTINGS", func(t *testing.T) {
+		if _, err := exec.LookPath("jq"); err != nil {
+			t.Skip("jq is not on PATH")
+		}
+		src, copy, a, b, stubs := setup(t)
+		settings := filepath.Join(t.TempDir(), "settings.json")
+		body := `{"repos":[{"name":"kiln","copy":"` + copy + `","own":true}]}`
+		if err := os.WriteFile(settings, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, code, log := run(t, src, stubs, "KILN_SETTINGS="+settings)
+		if code != 2 || log != "" || !strings.Contains(out, a) || !strings.Contains(out, b) {
+			t.Errorf("exit %d, docker log %q, output %q", code, log, out)
+		}
+	})
+}

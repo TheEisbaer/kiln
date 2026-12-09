@@ -350,10 +350,12 @@ type kilnImage struct {
 }
 
 // images are the images the update builds, in the order it builds them: the
-// toolchain first, which the others are built on.
+// toolchain first, which the others are built on. The toolchain's context is
+// go.mod, go.sum and the whole directory images/toolchain, so a file added
+// there needs no change here.
 func (c *core) images() []kilnImage {
 	return []kilnImage{
-		{name: c.ToolchainImage, paths: []string{"go.mod", "go.sum", "images/toolchain/Dockerfile", "images/toolchain/package.json", "images/toolchain/package-lock.json"}, dockerfile: "images/toolchain/Dockerfile"},
+		{name: c.ToolchainImage, paths: []string{"go.mod", "go.sum", "images/toolchain"}, dockerfile: "images/toolchain/Dockerfile"},
 		{name: c.ProxyImage, dockerfile: "images/proxy/Dockerfile", noNetwork: true, onToolchain: true},
 		{name: c.WayOutImage, dockerfile: "images/wayout/Dockerfile", noNetwork: true, onToolchain: true},
 		{name: c.RunImage, dir: "images/run", dockerfile: "Dockerfile", onToolchain: true},

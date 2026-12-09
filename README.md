@@ -8,23 +8,24 @@ To install Kiln on your own Mac, follow [docs/getting-started.md](docs/getting-s
 
 ## Starting it
 
-`scripts/kiln-up` does steps 1 to 4 and opens the screen; `scripts/kiln-down` stops the proxy. Run it from a terminal of your own: it refuses to run inside a Claude Code session. It builds each image, and the program, only when its files changed, makes the copy once and fetches its `main`, and prints neither the upstream nor the credential command. It needs `docker`, `git` and `shasum`, and `jq` when it reads `~/.claude/settings.json`. Its variables:
+`scripts/kiln-up` does steps 1 to 4 and opens the screen; `scripts/kiln-down` stops the proxy. Run it from a terminal of your own: it refuses to run inside a Claude Code session. It builds each image, and the program, only when its files changed, makes the copy once and fetches its `main`, stops when the source is not at that `main`, and prints neither the upstream nor the credential command. It needs `docker`, `git` and `shasum`, and `jq` when it reads `~/.claude/settings.json`. Its variables:
 
 - `KILN_DATA`: the data directory, `~/kiln-live/data` by default. The program is `kiln` in it.
-- `KILN_SOURCE`: the checkout that is built, by default the checkout the script is in. From a checkout with uncommitted changes the program is built without a version.
+- `KILN_SOURCE`: the checkout that is built, by default the checkout the script is in. From a checkout with uncommitted changes the program is built without a version. The script stops, before it builds anything, when the checkout's `HEAD` is not `main` of the copy after its fetch, or when it is not a Git checkout.
+- `KILN_OFF_MAIN`: none by default; `1` builds a source that is not at `main` anyway. An older program than the store refuses to start or updates itself at once, and one at a commit that is not in the copy never updates.
 - `KILN_REPO`: the instance's copy, `~/kiln-live/repo.git` by default.
 - `KILN_ORIGIN`: what the copy is cloned from when it is missing, `https://github.com/TheEisbaer/kiln.git` by default.
 - `KILN_MODEL`: `claude-opus-5-5` by default. `KILN_IMPLEMENT_MODEL`: none by default.
 - `KILN_CLAUDE_UPSTREAM` and `KILN_CLAUDE_CREDENTIAL_COMMAND`: else `.env.ANTHROPIC_BASE_URL` and `.apiKeyHelper` of `~/.claude/settings.json`.
 - `KILN_PUBLISH_COMMAND` and `KILN_CHECK_RESULT_COMMAND`: the commands of `--publish-command` and `--check-result-command`, none by default.
-- `KILN_SETTINGS`: a settings file of the instance's repos (step 4), none by default. A relative path is made absolute by the script, from the directory it is run in, since `--settings` takes an absolute path. When it is set the script gives it as `--settings`, and `KILN_REPO`, `KILN_ORIGIN`, `KILN_PUBLISH_COMMAND` and `KILN_CHECK_RESULT_COMMAND` are not used; it makes and fetches no copy.
+- `KILN_SETTINGS`: a settings file of the instance's repos (step 4), none by default. A relative path is made absolute by the script, from the directory it is run in, since `--settings` takes an absolute path. When it is set the script gives it as `--settings`, and `KILN_REPO`, `KILN_ORIGIN`, `KILN_PUBLISH_COMMAND` and `KILN_CHECK_RESULT_COMMAND` are not used; it makes no copy, and fetches `main` into the settings file's copy of Kiln's own repo, read with `jq`.
 
 The steps below are what the script does, and how to do it by hand. Kiln needs a container engine with the `docker` command, and Git. The commands run from the repo's root.
 
 1. Build the images. The toolchain image comes first, since the others are built on it. Building the run image downloads the pinned Claude Code. The way out is needed only with `--spec-hosts`.
 
    ```sh
-   tar -cf - go.mod go.sum images/toolchain/Dockerfile images/toolchain/package.json images/toolchain/package-lock.json |
+   tar -cf - go.mod go.sum images/toolchain |
        docker build --tag kiln-toolchain --file images/toolchain/Dockerfile -
    docker build --tag kiln-proxy --file images/proxy/Dockerfile .
    docker build --tag kiln-wayout --file images/wayout/Dockerfile .

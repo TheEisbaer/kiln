@@ -20,14 +20,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The toolchain image of these five files, if main saved one. It
-      # carries the label that check/in-image compares, so a loaded image is
-      # not built again; one that does not load is built as before.
+      # The toolchain image of go.mod, go.sum and images/toolchain/, if main
+      # saved one. It carries the label that check/in-image compares, so a
+      # loaded image is not built again; one that does not load is built as
+      # before.
       - id: toolchain
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/toolchain.tar
-          key: toolchain-${{ hashFiles('go.mod', 'go.sum', 'images/toolchain/Dockerfile', 'images/toolchain/package.json', 'images/toolchain/package-lock.json') }}
+          key: toolchain-${{ hashFiles('go.mod', 'go.sum', 'images/toolchain/**') }}
       - if: steps.toolchain.outputs.cache-hit == 'true'
         run: |
           docker load --quiet --input "$RUNNER_TEMP/toolchain.tar" ||
@@ -97,7 +98,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/toolchain.tar
-          key: toolchain-${{ hashFiles('go.mod', 'go.sum', 'images/toolchain/Dockerfile', 'images/toolchain/package.json', 'images/toolchain/package-lock.json') }}
+          key: toolchain-${{ hashFiles('go.mod', 'go.sum', 'images/toolchain/**') }}
       - if: steps.needed.outputs.run == 'true' && steps.toolchain.outputs.cache-hit == 'true'
         run: |
           docker load --quiet --input "$RUNNER_TEMP/toolchain.tar" ||

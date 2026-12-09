@@ -245,6 +245,7 @@ func TestUpdate(t *testing.T) {
 		{"the proxy", map[string]string{"cmd/proxy/x.go": "package main\n"}, "cmd/proxy/x.go"},
 		{"the way out", map[string]string{"cmd/wayout/x.go": "package main\n"}, "cmd/wayout/x.go"},
 		{"go.sum", map[string]string{"go.sum": "example.com/x v1.0.0 h1:x=\n"}, "go.sum"},
+		{"a new file of the toolchain", map[string]string{"images/toolchain/extra.txt": "extra\n"}, "images/toolchain/extra.txt"},
 		{"go.mod", map[string]string{"go.mod": "module " + kilnModule + "\n\ngo 1.27\n\nrequire example.com/x v1.0.0\n"}, "go.mod"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -306,6 +307,9 @@ func TestUpdate(t *testing.T) {
 				switch ib.Name {
 				case "kiln-toolchain":
 					wantFiles = []string{"go.mod", "go.sum", "images/toolchain/Dockerfile", "images/toolchain/package-lock.json", "images/toolchain/package.json"}
+					if _, ok := c.files["images/toolchain/extra.txt"]; ok {
+						wantFiles = []string{"go.mod", "go.sum", "images/toolchain/Dockerfile", "images/toolchain/extra.txt", "images/toolchain/package-lock.json", "images/toolchain/package.json"}
+					}
 				case "kiln-run":
 					wantFiles = []string{"Dockerfile"}
 				}
