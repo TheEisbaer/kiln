@@ -70,6 +70,12 @@ The spec for a card settles the points listed for it and removes them here in th
   - The mockup was settled on 2026-12-08. Its settings became `docs/ui-standard.md` (20 rules, which review holds UI cards to) and `docs/ui-tokens.css`. The developer kept the defaults with the columns as wells, "Inbox" as the first screen, no "…" on buttons that open a dialog, and the first of the three app icons. The worst-case data is the fixture `worst` in `internal/web/testdata/ui/`, which `go run ./check ui` serves (2026-12-08). The cards keep the page without a build step: the mockup holds the whole design in about 1,400 lines of plain HTML and JS, and no rule needs a framework (2026-12-08). The Svelte client of ADR 0023 comes when the page passes about 4,000 lines.
 - **The accent in Safari** (2026-12-08). MDN's compatibility data says Safari answers `AccentColor` with a fixed blue, also in Safari 26 and 27. Not checked on a Mac. The developer's eye on the real page settles it, for rule 1.
 - **⌘N in Safari** (2026-12-08). Safari may keep ⌘N for a new window and never hand it to the page; in a web app from Add to Dock it may differ. The page handles it, and `n` stays. Not checked on a Mac.
+- **Add to Dock in Safari** (2026-12-09). The manifest and the icon are served, and these points are not checked on a Mac:
+  - which of the manifest's icons Safari takes, the SVG or the PNG;
+  - whether macOS 26 and 27 put a web app's icon that has a transparent margin on a plate of their own (icon 1 keeps the macOS grid's margin of 100 px in 1,024);
+  - whether Add to Dock behaves the same on a plain-HTTP loopback address.
+
+  The developer's try settles each. An `apple-touch-icon`, PNGs of other sizes, a maskable icon, `theme_color` and `background_color` come only if it shows a need.
 - **A pause of the developer's** (2026-12-08). The mockup has a toolbar button for pause and resume, and the card asked for it. Kiln has only the rule's pause, so the page has none (rule 20). A pause the developer sets needs its own state and cause in the store (ADR 0055), a move on `/api/instance/decide`, and a rule for how it meets the credential's pause.
 - **The UI check (2026-12-08).** `go run ./check ui` takes the page's screenshots in the toolchain image, and its limits are these.
   - Linux fonts: the shots use Ubuntu's fonts, not San Francisco, so a label that fits in them can be cut on a Mac, and the reverse.

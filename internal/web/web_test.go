@@ -112,6 +112,22 @@ func TestPage(t *testing.T) {
 			t.Errorf("the page has %q", bad)
 		}
 	}
+	// Every link of the page is a path, a fragment or a data: URL, and the
+	// policy names no source but the page's own.
+	for _, m := range regexp.MustCompile(`\b(?:href|src)\s*=\s*["']([^"']*)|url\(\s*["']?([^)"']*)`).FindAllStringSubmatch(string(page), -1) {
+		v := m[1] + m[2]
+		if !strings.HasPrefix(v, "/") && !strings.HasPrefix(v, "#") && !strings.HasPrefix(v, "data:") {
+			t.Errorf("the page has the link %q, which is not a path, a fragment or a data: URL", v)
+		}
+	}
+	hash := regexp.MustCompile(`^'sha256-[A-Za-z0-9+/]+={0,2}'$`)
+	for _, dir := range strings.Split(csp, ";") {
+		for _, src := range strings.Fields(dir)[1:] {
+			if src != "'none'" && src != "'self'" && src != "data:" && !hash.MatchString(src) {
+				t.Errorf("the policy's %q has the source %s", strings.TrimSpace(dir), src)
+			}
+		}
+	}
 	if w := f.do(t, "GET", "/nothing", ""); w.Code != 404 {
 		t.Errorf("GET /nothing: %d", w.Code)
 	}

@@ -92,7 +92,8 @@ func uiDigits(s string) bool {
 
 // uiServer serves the page and a fixture's answers as the core serves the
 // page and its API: GET / the page with its policy, GET /api/board the board,
-// GET /api/cards/{id} a card. Anything else is 404, and a POST 403. It is
+// GET /api/cards/{id} a card, and the manifest and the icon files from
+// web.Asset. Anything else is 404, and a POST 403. It is
 // test data only: the core has no flag, route or path that serves it.
 func uiServer(page []byte, policy string, f uiFixture) http.Handler {
 	fail := func(w http.ResponseWriter, status int, msg string) {
@@ -109,11 +110,15 @@ func uiServer(page []byte, policy string, f uiFixture) http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
 		id, isCard := strings.CutPrefix(r.URL.Path, "/api/cards/")
+		assetBody, assetType, isAsset := web.Asset(r.URL.Path)
 		switch {
 		case r.Method == http.MethodPost:
 			fail(w, http.StatusForbidden, "the fixture server takes no POST")
 		case r.Method != http.MethodGet:
 			fail(w, http.StatusNotFound, "not found")
+		case isAsset:
+			w.Header().Set("Content-Type", assetType)
+			w.Write(assetBody)
 		case r.URL.Path == "/":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Content-Security-Policy", policy)
