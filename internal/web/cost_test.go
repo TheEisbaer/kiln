@@ -74,3 +74,21 @@ func TestBoardCost(t *testing.T) {
 		}
 	}
 }
+
+func TestDollars(t *testing.T) {
+	for _, c := range []struct {
+		usd  float64
+		want string
+	}{
+		{0, "$0.00"},
+		{1.5, "$1.50"},
+		{999.99, "$999.99"},
+		{1234.5678, "$1,234.57"},
+		{112345.6788, "$112,345.68"},
+		{1e6, "$1,000,000.00"},
+	} {
+		if got := dollars(c.usd); got != c.want {
+			t.Errorf("dollars(%v) = %q, want %q", c.usd, got, c.want)
+		}
+	}
+}

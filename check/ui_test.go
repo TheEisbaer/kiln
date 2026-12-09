@@ -256,6 +256,7 @@ func TestUIMeasures(t *testing.T) {
 		{16, "", `"·" of ::before starts a line`},
 		{18, "the page", "scrolls sideways"},
 		{18, "div.r18", "scrolls sideways"},
+		{18, "div#board", "ends without a margin after its last column"},
 	} {
 		prefix := "FAIL rule " + strconv.Itoa(m.rule) + ": broken "
 		found := false
@@ -276,7 +277,7 @@ func TestUIMeasures(t *testing.T) {
 			}
 		}
 	}
-	for _, control := range []string{"ok-names", "ok-diff", "ok-bits", `"Inside ↗"`} {
+	for _, control := range []string{"ok-names", "ok-diff", "ok-bits", "ok-tile", `"Inside ↗"`} {
 		for _, line := range strings.Split(got, "\n") {
 			if strings.Contains(line, "rule ") && strings.Contains(line, control) {
 				t.Errorf("a control was reported: %s", line)

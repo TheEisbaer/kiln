@@ -372,82 +372,71 @@ button:disabled { opacity: .55; cursor: default; }
 .inbox .measures > span { white-space: nowrap; }
 .inbox .measures b { color: var(--label); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* The board */
+/* The board. On its screen the content is a flex column: the banners and the
+   measures keep their height, and the board takes the rest, so that only the
+   board scrolls sideways and only a column's body scrolls down (rule 18).
+   The content still scrolls in a window too short for the banners and 320 px
+   (rule 11). The board's right padding is the margin after its last column. */
+.content:not(.inbox-wrap) { display: flex; flex-direction: column; }
+.content:not(.inbox-wrap) > .banners { flex: none; }
+#board-screen { flex: 1 1 0; min-height: 320px; display: flex; flex-direction: column; }
+#board-screen > #measures { flex: none; }
 .board {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(220px, 1fr));
-  gap: 16px;
-  padding: 18px 28px 32px;
-  overflow-x: auto;
-  align-items: start;
+  flex: 1 1 0; min-height: 0;
+  display: flex; gap: 14px; align-items: stretch;
+  overflow-x: auto; overflow-y: hidden;
+  padding: 14px 28px 24px;
 }
-.col {
-  background: var(--bg-2);
-  border: 1px solid var(--line-soft);
-  border-radius: 14px;
-  padding: 12px 10px 12px;
-  min-height: 180px;
-}
-.col header {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 2px 6px 12px;
-  font-weight: 600;
-  font-size: 13px;
-}
+.col { flex: none; width: 280px; display: flex; flex-direction: column; min-height: 0; }
+.col-head { flex: none; display: flex; align-items: center; gap: 7px; padding: 0 6px 9px; font-weight: 600; }
+.col-head .n { color: var(--label-2); font-weight: 400; font-variant-numeric: tabular-nums; }
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
-.dot.backlog { background: var(--dot-backlog); }
-.dot.spec { background: var(--dot-spec); }
-.dot.implement { background: var(--dot-implement); }
-.dot.review { background: var(--dot-review); }
-.dot.done { background: var(--dot-done); }
-.col header .count {
-  margin-left: auto;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-  background: var(--surface);
-  border: 1px solid var(--line-soft);
-  border-radius: 999px;
-  padding: 0 8px;
-  min-width: 24px;
-  text-align: center;
+.dot.backlog { background: var(--stage-backlog); }
+.dot.spec { background: var(--stage-spec); }
+.dot.implement { background: var(--stage-implement); }
+.dot.review { background: var(--stage-review); }
+.dot.done { background: var(--stage-done); }
+/* A column's body is a well, as tall as its tiles up to the column's */
+.col-body {
+  background: var(--well); padding: 8px; border-radius: var(--radius-group);
+  display: flex; flex-direction: column; gap: 8px;
+  min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable;
 }
-.tiles { display: flex; flex-direction: column; gap: 10px; }
-.col .empty { color: var(--faint); font-size: 12.5px; padding: 10px 8px; }
+.col-body .empty { color: var(--label-3); font-size: var(--fs-12); padding: 6px; }
+/* A tile is a button; nothing on it moves (rule 6) */
 .tile {
-  background: var(--tile);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px 14px 12px;
-  box-shadow: var(--shadow);
-  cursor: pointer;
-  transition: background .15s, border-color .15s, transform .15s;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px;
+  padding: 11px 12px; text-align: left; border: 0; border-radius: var(--radius-tile);
+  background: var(--elevated); box-shadow: var(--shadow-tile); color: var(--label);
+  cursor: default; transition: none;
 }
-.tile:hover { background: var(--tile-hover); border-color: var(--faint); transform: translateY(-1px); }
-.tile.needs { border-color: var(--amber-line); }
-.tile.fresh { animation: arrive .9s ease-out; }
-@keyframes arrive { from { box-shadow: 0 0 0 2px var(--accent); } }
-.tile .id { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
-.tile .repo-of { font-family: var(--mono); font-size: 11px; color: var(--faint); margin-left: 6px; }
-.tile .t {
-  font-weight: 550;
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
+.tile:hover { background: var(--elevated); box-shadow: var(--shadow-tile), 0 4px 14px rgba(0,0,0,.08); }
+.tile:active { transform: none; }
+.tile[aria-current="true"], .tile[aria-current="true"]:hover { box-shadow: 0 0 0 2px var(--accent); }
+.tile .t-top { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-11); color: var(--label-2); }
+.tile .t-top .id { font-variant-numeric: tabular-nums; }
+.tile .t-top .id, .tile .t-top .chip { flex: none; }
+.tile .t-top .repo { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .t-title {
+  font-weight: 500; line-height: 1.32; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
-/* The bottom line wraps when its parts do not fit; each part stays whole, and the documents keep the right end of the last line. */
-.tile .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
-.tile .foot .badge { flex: none; }
+.tile.dropped .t-title { color: var(--label-2); }
+.tile .t-state { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: var(--fs-12); color: var(--label-2); white-space: nowrap; }
+.tile .t-state .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tile .t-state .when { font-variant-numeric: tabular-nums; }
+.tile .t-state.hot { color: var(--accent); font-weight: 500; }
+.tile .t-state.warn { color: var(--orange); font-weight: 500; }
+/* The running card's bar is a still mark, not a fraction (rules 6 and 20) */
+.tile .prog { display: block; height: 3px; border-radius: 2px; background: var(--fill-2); }
+.tile .prog.spec { background: var(--stage-spec); }
+.tile .prog.implement { background: var(--stage-implement); }
+.tile .prog.review { background: var(--stage-review); }
+.tile .t-foot { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: var(--fs-11); color: var(--label-3); }
+.tile .t-foot > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; font-size: inherit; color: inherit; }
+.tile .t-foot .docs { margin-left: auto; }
+.tile .t-foot .ico { width: 12px; height: 12px; }
 .round, .cost { flex: none; font-size: 11px; color: var(--muted); white-space: nowrap; }
-.tile .docs { margin-left: auto; min-width: 0; font-size: 11px; color: var(--faint); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .badge {
   display: inline-flex;
   align-items: center;
@@ -469,9 +458,6 @@ button:disabled { opacity: .55; cursor: default; }
 .badge.done { color: var(--dot-done); }
 .badge.idle { color: var(--muted); }
 .badge.dropped { color: var(--muted); border-style: dashed; background: transparent; }
-.tile.dropped { background: transparent; box-shadow: none; border-style: dashed; border-color: var(--line); }
-.tile.dropped .t { color: var(--muted); font-weight: 500; }
-.tile.dropped:hover { background: var(--surface); }
 .pulse { position: relative; width: 8px; height: 8px; flex: none; }
 .pulse::before, .pulse::after {
   content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--accent);
@@ -602,8 +588,8 @@ dialog .names { margin: 0 0 14px; color: var(--text); font-size: 13px; }
 .doc li::marker { color: var(--faint); }
 .doc strong { color: var(--text); font-weight: 650; }
 .doc code { font-family: var(--mono); font-size: 12.5px; background: var(--bg-2); border: 1px solid var(--line-soft); border-radius: 5px; padding: 1px 5px; }
-.doc pre { background: var(--bg-2); border: 1px solid var(--line-soft); border-radius: 8px; padding: 12px 14px; overflow-x: auto; margin: .8em 0; }
-.doc pre code { background: none; border: 0; padding: 0; font-size: 12.5px; line-height: 1.55; white-space: pre; overflow-wrap: normal; }
+.doc pre { background: var(--bg-2); border: 1px solid var(--line-soft); border-radius: 8px; padding: 12px 14px; margin: .8em 0; }
+.doc pre code { background: none; border: 0; padding: 0; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .doc a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; }
 .doc blockquote { margin: .8em 0; padding: 2px 14px; border-left: 3px solid var(--line); color: var(--muted); }
 .doc hr { border: 0; border-top: 1px solid var(--line); margin: 1.4em 0; }
@@ -702,7 +688,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); 
 @media (max-width: 900px) {
   .banners { padding: 14px 16px 0; }
   #measures { padding: 4px 16px 0; }
-  .board { padding: 14px 16px 24px; grid-template-columns: repeat(5, minmax(230px, 1fr)); }
+  .board { padding: 14px 16px 24px; }
   .panel .body { padding: 18px 18px 48px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -922,9 +908,15 @@ const ICONS = {
   // file-text
   spec: ["M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z"],
   // chat-circle-text
-  comment: ["M168,112a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,112Zm-8,24H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm72-8A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-16,0A88,88,0,1,0,51.81,172.06a8,8,0,0,1,.66,6.54L40,216,77.4,203.53a7.85,7.85,0,0,1,2.53-.42,8,8,0,0,1,4,1.08A88,88,0,0,0,216,128Z"],
+  comment: [
+    "M168,112a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,112Zm-8,24H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm72-8A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-16,0A88,88,0,1,0,51.81,172.06a8,8,0,0,1,.66,6.54L40,216,77.4,203.53a7.85,7.85,0,0,1,2.53-.42,8,8,0,0,1,4,1.08A88,88,0,0,0,216,128Z",
+    "M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm32,128H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm0-32H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Z",
+  ],
   // upload-simple
-  publish: ["M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0ZM93.66,77.66,120,51.31V144a8,8,0,0,0,16,0V51.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,77.66Z"],
+  publish: [
+    "M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0ZM93.66,77.66,120,51.31V144a8,8,0,0,0,16,0V51.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,77.66Z",
+    "M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0ZM88,80h32v64a8,8,0,0,0,16,0V80h32a8,8,0,0,0,5.66-13.66l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,88,80Z",
+  ],
   // warning
   warning: [
     "M236.8,188.09,149.35,36.22h0a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM222.93,203.8a8.5,8.5,0,0,1-7.48,4.2H40.55a8.5,8.5,0,0,1-7.48-4.2,7.59,7.59,0,0,1,0-7.72L120.52,44.21a8.75,8.75,0,0,1,15,0l87.45,151.87A7.59,7.59,0,0,1,222.93,203.8ZM120,144V104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,180Z",
@@ -938,6 +930,23 @@ const ICONS = {
   check: ["M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"],
   // git-merge
   merge: ["M208,112a32.05,32.05,0,0,0-30.69,23l-42.21-6a8,8,0,0,1-4.95-2.71L94.43,84.55A32,32,0,1,0,72,87v82a32,32,0,1,0,16,0V101.63l30,35a24,24,0,0,0,14.83,8.14l44,6.28A32,32,0,1,0,208,112ZM64,56A16,16,0,1,1,80,72,16,16,0,0,1,64,56ZM96,200a16,16,0,1,1-16-16A16,16,0,0,1,96,200Zm112-40a16,16,0,1,1,16-16A16,16,0,0,1,208,160Z"],
+  // seal-check
+  approve: [
+    "M225.86,102.82c-3.77-3.94-7.67-8-9.14-11.57-1.36-3.27-1.44-8.69-1.52-13.94-.15-9.76-.31-20.82-8-28.51s-18.75-7.85-28.51-8c-5.25-.08-10.67-.16-13.94-1.52-3.56-1.47-7.63-5.37-11.57-9.14C146.28,23.51,138.44,16,128,16s-18.27,7.51-25.18,14.14c-3.94,3.77-8,7.67-11.57,9.14C88,40.64,82.56,40.72,77.31,40.8c-9.76.15-20.82.31-28.51,8S41,67.55,40.8,77.31c-.08,5.25-.16,10.67-1.52,13.94-1.47,3.56-5.37,7.63-9.14,11.57C23.51,109.72,16,117.56,16,128s7.51,18.27,14.14,25.18c3.77,3.94,7.67,8,9.14,11.57,1.36,3.27,1.44,8.69,1.52,13.94.15,9.76.31,20.82,8,28.51s18.75,7.85,28.51,8c5.25.08,10.67.16,13.94,1.52,3.56,1.47,7.63,5.37,11.57,9.14C109.72,232.49,117.56,240,128,240s18.27-7.51,25.18-14.14c3.94-3.77,8-7.67,11.57-9.14,3.27-1.36,8.69-1.44,13.94-1.52,9.76-.15,20.82-.31,28.51-8s7.85-18.75,8-28.51c.08-5.25.16-10.67,1.52-13.94,1.47-3.56,5.37-7.63,9.14-11.57C232.49,146.28,240,138.44,240,128S232.49,109.73,225.86,102.82Zm-11.55,39.29c-4.79,5-9.75,10.17-12.38,16.52-2.52,6.1-2.63,13.07-2.73,19.82-.1,7-.21,14.33-3.32,17.43s-10.39,3.22-17.43,3.32c-6.75.1-13.72.21-19.82,2.73-6.35,2.63-11.52,7.59-16.52,12.38S132,224,128,224s-9.15-4.92-14.11-9.69-10.17-9.75-16.52-12.38c-6.1-2.52-13.07-2.63-19.82-2.73-7-.1-14.33-.21-17.43-3.32s-3.22-10.39-3.32-17.43c-.1-6.75-.21-13.72-2.73-19.82-2.63-6.35-7.59-11.52-12.38-16.52S32,132,32,128s4.92-9.15,9.69-14.11,9.75-10.17,12.38-16.52c2.52-6.1,2.63-13.07,2.73-19.82.1-7,.21-14.33,3.32-17.43S70.51,56.9,77.55,56.8c6.75-.1,13.72-.21,19.82-2.73,6.35-2.63,11.52-7.59,16.52-12.38S124,32,128,32s9.15,4.92,14.11,9.69,10.17,9.75,16.52,12.38c6.1,2.52,13.07,2.63,19.82,2.73,7,.1,14.33.21,17.43,3.32s3.22,10.39,3.32,17.43c.1,6.75.21,13.72,2.73,19.82,2.63,6.35,7.59,11.52,12.38,16.52S224,124,224,128,219.08,137.15,214.31,142.11ZM173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34Z",
+    "M225.86,102.82c-3.77-3.94-7.67-8-9.14-11.57-1.36-3.27-1.44-8.69-1.52-13.94-.15-9.76-.31-20.82-8-28.51s-18.75-7.85-28.51-8c-5.25-.08-10.67-.16-13.94-1.52-3.56-1.47-7.63-5.37-11.57-9.14C146.28,23.51,138.44,16,128,16s-18.27,7.51-25.18,14.14c-3.94,3.77-8,7.67-11.57,9.14C88,40.64,82.56,40.72,77.31,40.8c-9.76.15-20.82.31-28.51,8S41,67.55,40.8,77.31c-.08,5.25-.16,10.67-1.52,13.94-1.47,3.56-5.37,7.63-9.14,11.57C23.51,109.72,16,117.56,16,128s7.51,18.27,14.14,25.18c3.77,3.94,7.67,8,9.14,11.57,1.36,3.27,1.44,8.69,1.52,13.94.15,9.76.31,20.82,8,28.51s18.75,7.85,28.51,8c5.25.08,10.67.16,13.94,1.52,3.56,1.47,7.63,5.37,11.57,9.14C109.72,232.49,117.56,240,128,240s18.27-7.51,25.18-14.14c3.94-3.77,8-7.67,11.57-9.14,3.27-1.36,8.69-1.44,13.94-1.52,9.76-.15,20.82-.31,28.51-8s7.85-18.75,8-28.51c.08-5.25.16-10.67,1.52-13.94,1.47-3.56,5.37-7.63,9.14-11.57C232.49,146.28,240,138.44,240,128S232.49,109.73,225.86,102.82Zm-52.2,6.84-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32Z",
+  ],
+  // clock
+  clock: ["M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm64-88a8,8,0,0,1-8,8H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48A8,8,0,0,1,192,128Z"],
+  // queue
+  queued: ["M32,64a8,8,0,0,1,8-8H216a8,8,0,0,1,0,16H40A8,8,0,0,1,32,64Zm104,56H40a8,8,0,0,0,0,16h96a8,8,0,0,0,0-16Zm0,64H40a8,8,0,0,0,0,16h96a8,8,0,0,0,0-16Zm112-24a8,8,0,0,1-3.76,6.78l-64,40A8,8,0,0,1,168,200V120a8,8,0,0,1,12.24-6.78l64,40A8,8,0,0,1,248,160Zm-23.09,0L184,134.43v51.14Z"],
+  // git-pull-request
+  pr: ["M104,64A32,32,0,1,0,64,95v66a32,32,0,1,0,16,0V95A32.06,32.06,0,0,0,104,64ZM56,64A16,16,0,1,1,72,80,16,16,0,0,1,56,64ZM88,192a16,16,0,1,1-16-16A16,16,0,0,1,88,192Zm120-31V110.63a23.85,23.85,0,0,0-7-17L163.31,56H192a8,8,0,0,0,0-16H144a8,8,0,0,0-8,8V96a8,8,0,0,0,16,0V67.31L189.66,105a8,8,0,0,1,2.34,5.66V161a32,32,0,1,0,16,0Zm-8,47a16,16,0,1,1,16-16A16,16,0,0,1,200,208Z"],
+  // arrow-u-up-left
+  sendback: ["M232,144a64.07,64.07,0,0,1-64,64H80a8,8,0,0,1,0-16h88a48,48,0,0,0,0-96H51.31l34.35,34.34a8,8,0,0,1-11.32,11.32l-48-48a8,8,0,0,1,0-11.32l48-48A8,8,0,0,1,85.66,45.66L51.31,80H168A64.07,64.07,0,0,1,232,144Z"],
+  // circle-dashed
+  notStarted: ["M96.26,37.05A8,8,0,0,1,102,27.29a104.11,104.11,0,0,1,52,0,8,8,0,0,1-2,15.75,8.15,8.15,0,0,1-2-.26,88.09,88.09,0,0,0-44,0A8,8,0,0,1,96.26,37.05ZM53.79,55.14a104.05,104.05,0,0,0-26,45,8,8,0,0,0,15.42,4.27,88,88,0,0,1,22-38.09A8,8,0,0,0,53.79,55.14ZM43.21,151.55a8,8,0,1,0-15.42,4.28,104.12,104.12,0,0,0,26,45,8,8,0,0,0,11.41-11.22A88.14,88.14,0,0,1,43.21,151.55ZM150,213.22a88,88,0,0,1-44,0,8,8,0,1,0-4,15.49,104.11,104.11,0,0,0,52,0,8,8,0,0,0-4-15.49ZM222.65,146a8,8,0,0,0-9.85,5.58,87.91,87.91,0,0,1-22,38.08,8,8,0,1,0,11.42,11.21,104,104,0,0,0,26-45A8,8,0,0,0,222.65,146Zm-9.86-41.54a8,8,0,0,0,15.42-4.28,104,104,0,0,0-26-45,8,8,0,1,0-11.41,11.22A88,88,0,0,1,212.79,104.45Z"],
+  // x-circle
+  dropped: ["M165.66,101.66,139.31,128l26.35,26.34a8,8,0,0,1-11.32,11.32L128,139.31l-26.34,26.35a8,8,0,0,1-11.32-11.32L116.69,128,90.34,101.66a8,8,0,0,1,11.32-11.32L128,116.69l26.34-26.35a8,8,0,0,1,11.32,11.32ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"],
   // arrow-clockwise
   reload: ["M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16H211.4L184.81,71.64l-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,0,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60L224,85.8V56a8,8,0,1,1,16,0Z"],
 };
@@ -960,7 +969,6 @@ function icon(name, filled) {
 
 let skew = 0;           // the core's clock minus this one's, in ms
 let openId = null;      // the card whose page is open
-let boardSeen = false;
 let manyRepos = false;  // whether the instance has more than one repo
 let repoNames = "";     // the repos the field Repo was built with
 const tiles = new Map(); // id -> {el, key}
@@ -1126,6 +1134,7 @@ function elapsed(since) {
 }
 function tickClocks() {
   for (const e of document.querySelectorAll(".elapsed[data-since]")) e.textContent = elapsed(e.dataset.since);
+  for (const e of document.querySelectorAll(".t-state .when[data-since]")) e.textContent = duration(sinceNow(e.dataset.since));
   for (const e of document.querySelectorAll(".bits > .when[data-since]")) writeClock(e);
 }
 
@@ -1156,25 +1165,27 @@ function setOnline(on) { $("offline").hidden = on; }
 
 // The board
 
+// buildColumns makes the board's five columns: each a head with the stage's
+// dot, name and count, over a body, the well that holds its tiles.
 function buildColumns() {
   const board = $("board");
   for (const [stage, name] of STAGES) {
     const col = el("section", "col");
-    const head = el("header");
-    head.append(el("span", "dot " + stage), el("span", null, name));
-    const count = el("span", "count", "0");
-    head.append(count);
-    const list = el("div", "tiles");
-    const empty = el("div", "empty", "Nothing here");
-    col.append(head, list, empty);
+    col.setAttribute("aria-label", name);
+    const head = el("div", "col-head");
+    const count = el("span", "n", num(0));
+    head.append(el("span", "dot " + stage), el("span", null, name), count);
+    const body = el("div", "col-body");
+    const empty = el("div", "empty", "No cards");
+    col.append(head, body);
     board.append(col);
-    columns[stage] = { list, count, empty };
+    columns[stage] = { body, count, empty };
   }
 }
 
 // The card's interventions in words, on its tile and on its page.
 function interventionsText(n) {
-  return n === 1 ? "1 intervention" : n + " interventions";
+  return n === 1 ? "1 intervention" : num(n) + " interventions";
 }
 
 let measuresText = null;
@@ -1356,32 +1367,100 @@ function renderToolbar(b) {
   $("tb-title").replaceChildren(t, el("span", null, line));
 }
 
+// stateOf is a tile's state line, from what the board gives: its words, its
+// icon and its class, "hot" for what waits for the developer's approval or
+// yes, "warn" for a stop, both with the filled icon (rule 1); since is the
+// running run's start, which the line counts from.
+function stateOf(c) {
+  if (c.waits_for === "run" && c.run) return { text: "Running", icon: "clock", cls: "run", since: c.run.since };
+  if (c.waits_for === "run") return { text: "Waits for a run", icon: "clock", cls: "" };
+  if (c.stage === "spec" && c.waits_for === "approval") return { text: "Waits for your approval", icon: "approve", cls: "hot" };
+  if (publishWaits(c)) return { text: "Publish needs your yes", icon: "publish", cls: "hot" };
+  if (heldByDrop(c)) return { text: "Predecessor dropped", icon: "warning", cls: "warn" };
+  if (c.stage === "backlog" && c.waits_for === "developer") return { text: "Not started", icon: "notStarted", cls: "" };
+  if (feedbackCard(c)) return { text: "Reviewers commented", icon: "comment", cls: "warn" };
+  if (needsYou(c)) return { text: "Needs you", icon: "warning", cls: "warn" };
+  if (c.waits_for === "room") {
+    const q = c.queued_for || [];
+    if (!q.length) return { text: "Queued, at the limit", icon: "queued", cls: "" };
+    const more = q.length > 2 ? " and " + num(q.length - 2) + " more" : "";
+    return { text: "Queued after " + cardList(q.slice(0, 2)) + more, icon: "queued", cls: "" };
+  }
+  if (c.waits_for === "host") return { text: "Waits for the Git host", icon: "pr", cls: "" };
+  if (c.dropped) return { text: "Dropped", icon: "dropped", cls: "" };
+  if (c.merged) return { text: "Merged", icon: "merge", cls: "" };
+  return { text: "Done", icon: "check", cls: "" };
+}
+
+// tileOf is a card's tile, a button that opens the card. Its parts are spans,
+// so that the button holds only phrasing content.
 function tileOf(c) {
-  const t = el("article", "tile" + (needsYou(c) ? " needs" : "") + (c.dropped ? " dropped" : ""));
-  t.tabIndex = 0;
+  const t = el("button", "tile" + (c.dropped ? " dropped" : ""));
+  t.type = "button";
   t.dataset.id = c.id;
-  t.append(el("span", "id", "#" + c.id));
-  // With more than one repo, the tile names its card's.
-  if (manyRepos) t.append(el("span", "repo-of", c.repo));
-  t.append(el("div", "t", c.title || "(no title)"));
-  const foot = el("div", "foot");
-  // In the column done, a finished card shows no badge, and a dropped or a
-  // merged one says so.
-  if (c.stage !== "done" || c.dropped || c.merged) foot.append(badge(c));
-  const round = roundOf(c);
-  if (round) foot.append(round);
+  t.setAttribute("aria-current", String(openId === c.id));
+
+  const top = el("span", "t-top");
+  top.append(el("span", "id", "#" + c.id));
+  if (c.work_item) {
+    const w = el("span", "chip", "#" + c.work_item);
+    w.title = "Work item #" + c.work_item;
+    top.append(w);
+  }
+  // With more than one repo, the tile names its card's (ADR 0014).
+  if (manyRepos) {
+    const r = el("span", "repo", c.repo);
+    r.dir = "auto";
+    r.title = c.repo;
+    top.append(r);
+  }
+
+  const title = el("span", "t-title", c.title || "(no title)");
+  title.dir = "auto";
+  title.title = c.title || "";
+
+  const st = stateOf(c);
+  const state = el("span", "t-state" + (st.cls ? " " + st.cls : ""));
+  const words = el("span", "txt", st.text);
+  if (st.since) {
+    const w = el("span", "when");
+    w.dataset.since = st.since;
+    w.textContent = duration(sinceNow(st.since));
+    words.append(document.createTextNode(SEP), w);
+  }
+  state.append(icon(st.icon, st.cls === "hot" || st.cls === "warn"), words);
+  t.append(top, title, state);
+  // A running card's still bar, in its stage's colour (rules 6 and 20).
+  if (st.cls === "run") t.append(el("span", "prog " + c.stage));
+
+  const foot = el("span", "t-foot");
   if (c.cost) {
     const cost = el("span", "cost", c.cost.text);
     cost.title = c.cost.label;
     foot.append(cost);
   }
-  if (c.interventions > 0) foot.append(el("span", "cost", interventionsText(c.interventions)));
-  if (c.work_item) foot.append(el("span", "cost", "work item #" + c.work_item));
-  if (c.documents.length) foot.append(el("span", "docs", c.documents.join(" · ")));
-  t.append(foot);
+  if (c.interventions > 0) {
+    const n = el("span", "interventions");
+    n.title = interventionsText(c.interventions);
+    n.append(icon("sendback"), document.createTextNode(num(c.interventions)));
+    foot.append(n);
+  }
+  const round = roundOf(c);
+  if (round) foot.append(round);
+  if (c.documents.length) {
+    const d = el("span", "docs");
+    d.title = c.documents.join(", ");
+    d.append(icon("spec"), document.createTextNode(num(c.documents.length)));
+    foot.append(d);
+  }
+  if (foot.children.length) t.append(foot);
   t.addEventListener("click", () => openCard(c.id));
-  t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openCard(c.id); } });
   return t;
+}
+
+// markOpen rings the open card's tile; the tiles' cache does not hold openId.
+function markOpen() {
+  for (const [id, t] of tiles) t.el.setAttribute("aria-current", String(id === openId));
 }
 
 // renderRepoField fills the new card's field Repo, shown only with more than
@@ -1431,10 +1510,9 @@ function drawBoard(b) {
     const key = JSON.stringify([c, manyRepos]);
     let t = tiles.get(c.id);
     if (!t || t.key !== key) {
-      const fresh = tileOf(c);
-      if (t) t.el.replaceWith(fresh);
-      else if (boardSeen) fresh.classList.add("fresh");
-      t = { el: fresh, key };
+      const made = tileOf(c);
+      if (t) t.el.replaceWith(made);
+      t = { el: made, key };
       tiles.set(c.id, t);
     }
     // A tile the view does not show keeps its place in tiles, so that it is
@@ -1443,20 +1521,21 @@ function drawBoard(b) {
   }
   for (const [id, t] of tiles) if (!ids.has(id)) { t.el.remove(); tiles.delete(id); }
   for (const [stage] of STAGES) {
-    const { list, count, empty } = columns[stage];
+    const { body, count, empty } = columns[stage];
     const want = per[stage];
-    // Only moves what is out of place.
-    want.forEach((e, i) => { if (list.children[i] !== e) list.insertBefore(e, list.children[i] || null); });
-    while (list.children.length > want.length) list.lastChild.remove();
+    // Only moves what is out of place; "No cards" stands alone in a column
+    // with none.
+    want.forEach((e, i) => { if (body.children[i] !== e) body.insertBefore(e, body.children[i] || null); });
+    while (body.children.length > want.length) body.lastChild.remove();
+    if (!want.length) body.append(empty);
     count.textContent = num(want.length);
-    empty.hidden = want.length > 0;
   }
   renderInbox(b);
   renderMeasures(b.measures);
   renderSidebar(b);
   renderToolbar(b);
   tickClocks();
-  boardSeen = true;
+  markOpen();
 }
 
 // The Inbox: what waits for the developer, in four groups of rows, each row
@@ -1981,6 +2060,7 @@ function closeCard() {
 }
 function hideCard() {
   openId = null;
+  markOpen();
   // No focus ring is left behind on what the page put focus on.
   if ($("panel").contains(document.activeElement) || document.activeElement === $("new")) document.activeElement.blur();
   $("panel").classList.remove("on");
@@ -1994,6 +2074,7 @@ function fromHash() {
 async function showCard(id) {
   if (openId !== id) {
     openId = id;
+    markOpen();
     cardKeys = {};
     shownActivity = [];
     $("p-moves").replaceChildren();

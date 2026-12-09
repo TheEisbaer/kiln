@@ -229,7 +229,7 @@ func TestReposPage(t *testing.T) {
 	page := newFixture(t).do(t, "GET", "/", "").Body.String()
 	for _, want := range []string{
 		`id="d-repo"`, `<label for="d-repo">Repo</label>`, `body.repo = $("d-repo").value`, `" in progress"`,
-		`"In " + c.repo`, `el("span", "repo-of", c.repo)`, `.tile .repo-of`,
+		`"In " + c.repo`, `el("span", "repo", c.repo)`, `.tile .t-top .repo`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %s", want)
