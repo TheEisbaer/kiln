@@ -148,16 +148,17 @@ engine_target() {
 # A package that --engine-only does not know ends here, before any build.
 [ -n "$only" ] && engine_target
 
-# The context is exactly go.mod, go.sum, the Dockerfile and Playwright's
-# package.json and package-lock.json: the image downloads the modules of the
-# first two and the package of the last, and nothing else of the repo is sent
-# to the engine. The image carries the SHA-256 of these five files as the
-# label kiln.context, and an image of that name with the same label is taken
-# as it is: on the runner it is the one loaded from the cache. The names are
-# relative, so the digest does not depend on where the repo is.
-# The files are in byte order, as scripts/kiln-up's digest sorts them, so
-# that both give the image the same label.
-digest=$(cd "$root" && shasum -a 256 go.mod go.sum images/toolchain/Dockerfile images/toolchain/package-lock.json images/toolchain/package.json | shasum -a 256 | cut -c1-64)
+# The context is go.mod, go.sum and everything under images/toolchain/: the
+# image downloads the modules of the first two and the package of Playwright,
+# and nothing else of the repo is sent to the engine. A file the image needs
+# goes under images/toolchain/, and needs no change here. The image carries
+# the SHA-256 of these files as the label kiln.context, and an image of that
+# name with the same label is taken as it is: on the runner it is the one
+# loaded from the cache. The names are relative, so the digest does not depend
+# on where the repo is. The files are regular files in byte order of their
+# names, and scripts/kiln-up takes the same digest, so that both give the
+# image the same label.
+digest=$(cd "$root" && find go.mod go.sum images/toolchain -type f -exec shasum -a 256 {} + | LC_ALL=C sort -k2 | shasum -a 256 | cut -c1-64)
 # Without this guard an image with no label would match an empty digest.
 case "$digest" in
     "" | *[!0-9a-f]*) digest= ;;
@@ -169,7 +170,8 @@ fi
 if [ "$(docker image inspect --format '{{ index .Config.Labels "kiln.context" }}' "$image" 2>/dev/null || true)" = "$digest" ]; then
     echo "== toolchain image: built from this context before, not built again"
 else
-    tar -C "$root" -cf - go.mod go.sum images/toolchain/Dockerfile images/toolchain/package.json images/toolchain/package-lock.json |
+    (cd "$root" && nl='
+' && IFS=$nl && set -f && files=$(find go.mod go.sum images/toolchain -type f | LC_ALL=C sort) && tar -cf - $files) |
         docker build --quiet --label "kiln.context=$digest" --tag "$image" --file images/toolchain/Dockerfile - >/dev/null
 fi
 echo "== toolchain image: $(docker image inspect --format '{{.Size}}' "$image") bytes"

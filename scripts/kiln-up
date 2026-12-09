@@ -24,8 +24,18 @@
 #                      it is set the core is started with --settings and none
 #                      of --repo, --spec-hosts, --publish-command and
 #                      --check-result-command, KILN_REPO, KILN_ORIGIN and the
-#                      two commands above are not used, and no copy is made
-#                      or fetched: the copies are the file's
+#                      two commands above are not used, and no copy is made:
+#                      the copies are the file's. The script fetches main
+#                      into the file's copy of Kiln's own repo (the repo
+#                      marked own), which it reads with jq
+#   KILN_OFF_MAIN      none. The script stops, before it builds anything,
+#                      when the source's HEAD is not main of the instance's
+#                      copy of Kiln's repo after its fetch, or the source is
+#                      not a Git checkout. KILN_OFF_MAIN=1 builds it anyway;
+#                      no other value is taken. The cost: a program older than
+#                      the store refuses to start or updates itself at once,
+#                      and one at a commit that is not in the copy never
+#                      updates.
 #
 # Every step can fail or be killed and the script be run again: what it writes
 # is written beside its place and renamed only once whole.
@@ -87,6 +97,59 @@ fi
 for tool in docker git shasum; do
     command -v "$tool" >/dev/null 2>&1 || die "$tool is not on PATH"
 done
+# The instance's copy of Kiln's repo: cloned once, beside its place, and
+# renamed whole. A copy that is there is used as it is; one that is not bare
+# is not touched. With a settings file it is the file's repo marked own, which
+# must be there already.
+if [ -n "$kiln_settings" ]; then
+    command -v jq >/dev/null 2>&1 || die "jq is not on PATH, and is needed to read the own repo's copy in $kiln_settings"
+    copies=$(jq -r '[.repos[]? | select(.own == true) | .copy // empty | select(. != "")] | .[]' "$kiln_settings" 2>/dev/null) || copies=
+    case "$copies" in
+        "" | *"
+"*) die "$kiln_settings must name exactly one repo with own true and a copy" ;;
+    esac
+    copy=$copies
+    [ -d "$copy" ] || die "the copy of Kiln's own repo, $copy, is not a directory"
+elif [ ! -e "$repo" ]; then
+    rm -rf "$repo.new"
+    git clone --bare "$origin" "$repo.new" || die "cloning $origin failed"
+    mv "$repo.new" "$repo"
+    copy=$repo
+elif [ "$(git -C "$repo" rev-parse --is-bare-repository 2>/dev/null || :)" != true ]; then
+    die "$repo is there and is not a bare repository; it is left as it is (set KILN_REPO)"
+else
+    copy=$repo
+fi
+# A fetch that fails is said, and the main that is there is used, as the core
+# does.
+GIT_TERMINAL_PROMPT=0 git -C "$copy" fetch --quiet origin +refs/heads/main:refs/heads/main ||
+    echo "kiln-up: fetching main into $copy failed; the main that is there is used" >&2
+
+# The source must be at main of the copy: an older program is refused by the
+# store or updates itself at once, and one at a commit that is not in the copy
+# never updates.
+case "${KILN_OFF_MAIN-}" in
+    "" | 1) ;;
+    *) die "KILN_OFF_MAIN is $KILN_OFF_MAIN; the only value it takes is 1" ;;
+esac
+main=$(git -C "$copy" rev-parse --verify --quiet refs/heads/main 2>/dev/null) || main=
+[ -n "$main" ] || die "the copy $copy has no main"
+head=$(git -C "$src" rev-parse --verify --quiet HEAD 2>/dev/null) || head=
+branch=$(git -C "$src" symbolic-ref --quiet --short HEAD 2>/dev/null) || branch=
+if [ -n "$branch" ]; then on="on the branch $branch"; else on="a detached HEAD"; fi
+if [ -z "$head" ]; then
+    at="the source $src is not a Git checkout with a commit"
+else
+    at="the source $src is at $head ($on)"
+fi
+if [ "$head" != "$main" ]; then
+    if [ "${KILN_OFF_MAIN-}" = 1 ]; then
+        echo "kiln-up: KILN_OFF_MAIN=1, so $at is built, though main of Kiln's repo is at $main"
+    else
+        die "$at, and main of Kiln's repo is at $main in $copy; bring the source to main, as with git -C $src switch main && git -C $src pull --ff-only, or set KILN_OFF_MAIN=1 to build it anyway"
+    fi
+fi
+
 docker version --format '{{.Server.Version}}' >/dev/null 2>&1 ||
     die "the container engine does not answer (docker version)"
 
@@ -113,8 +176,8 @@ mkdir -p "$cache" "$data"
 
 # digest prints the SHA-256 of the files under the given paths of the source,
 # by name, and of what comes on standard input, which is empty or the digest
-# of the image it is built from. For the toolchain's five files it is the
-# same as check/in-image's label kiln.context.
+# of the image it is built from. For the toolchain's files it is the same as
+# check/in-image's label kiln.context.
 digest() {
     d=$(
         cd "$src" &&
@@ -131,7 +194,9 @@ digest() {
 # image builds an image with the rest of its arguments, run in the source,
 # when its digest differs from the one kept for it, or the engine has no
 # image of that name. The files of each image are the ones its Dockerfile
-# copies: a Dockerfile that copies more needs its list below changed too.
+# copies: a Dockerfile that copies more needs its list below changed too. The
+# toolchain's files are the whole of images/toolchain/ and go.mod and go.sum,
+# so a file added there needs no change in this script.
 image() {
     name=$1 d=$2
     shift 2
@@ -146,7 +211,7 @@ image() {
     echo "$name: built"
 }
 
-toolchain=$(digest go.mod go.sum images/toolchain/Dockerfile images/toolchain/package.json images/toolchain/package-lock.json </dev/null)
+toolchain=$(digest go.mod go.sum images/toolchain </dev/null)
 # The label is check/in-image's, which then does not build the image again. An
 # image of the name with another label, as one check/in-image built from
 # another checkout, is built again.
@@ -154,7 +219,12 @@ if [ "$(docker image inspect --format '{{index .Config.Labels "kiln.context"}}' 
     rm -f "$cache/kiln-toolchain.sha256"
 fi
 image kiln-toolchain "$toolchain" sh -c '
-    tar -cf - go.mod go.sum images/toolchain/Dockerfile images/toolchain/package.json images/toolchain/package-lock.json |
+    nl="
+"
+    IFS=$nl
+    set -f
+    files=$(find go.mod go.sum images/toolchain -type f | LC_ALL=C sort)
+    tar -cf - $files |
         docker build --label "kiln.context=$1" --tag kiln-toolchain --file images/toolchain/Dockerfile -' sh "$toolchain"
 # Each digest is taken first, so that a digest that fails stops the script.
 # The proxy and the way out only compile from the toolchain's module cache,
@@ -212,26 +282,6 @@ else
         rm -f "$cache/kiln.key"
         echo "program: built without a version"
     fi
-fi
-
-# The instance's copy: cloned once, beside its place, and renamed whole. A
-# copy that is there is used as it is; one that is not bare is not touched.
-# With a settings file the copies are the file's, and the core fetches their
-# main itself.
-if [ -n "$kiln_settings" ]; then
-    :
-elif [ ! -e "$repo" ]; then
-    rm -rf "$repo.new"
-    git clone --bare "$origin" "$repo.new" || die "cloning $origin failed"
-    mv "$repo.new" "$repo"
-elif [ "$(git -C "$repo" rev-parse --is-bare-repository 2>/dev/null || :)" != true ]; then
-    die "$repo is there and is not a bare repository; it is left as it is (set KILN_REPO)"
-fi
-# A fetch that fails is said, and the main that is there is used, as the core
-# does.
-if [ -z "$kiln_settings" ]; then
-    GIT_TERMINAL_PROMPT=0 git -C "$repo" fetch --quiet origin +refs/heads/main:refs/heads/main ||
-        echo "kiln-up: fetching main into $repo failed; the main that is there is used" >&2
 fi
 
 # The flags this program has, from its usage, so that an older Kiln starts too.

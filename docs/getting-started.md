@@ -121,7 +121,7 @@ Kiln's source, which `kiln-up` builds the program and the images from, and whose
 [ -d "$KILN/source" ] || git clone "$KILN_GIT" "$KILN/source"
 ```
 
-Kiln's updates do not move this checkout. To bring its commands up to date later, run `git -C ~/kiln/source pull` while Kiln is stopped.
+Kiln's updates do not move this checkout. To bring its commands up to date later, run `git -C ~/kiln/source pull` while Kiln is stopped. `kiln-up` refuses a checkout that is not at `main` of the instance's copy of Kiln's repo, so pull before each start.
 
 **Check:** this block prints the newest commit of Kiln's source.
 
@@ -359,6 +359,7 @@ echo "the proxy is stopped"
 - The card waits in review for a work item number: give it one on the card's page, and it is published.
 - The card needs you with an error of `az`: `az` is not signed in, or has no `azure-devops` extension. Do step 7 again.
 - The card needs you because gitleaks found something: nothing was pushed. Read the finding on the card's page; send the card back with a note, or drop it.
+- `kiln-up: the source … is at …, and main of Kiln's repo is at …`: the checkout is behind `main` (or on another branch, or at a commit the copy lacks). Run `git -C ~/kiln/source switch main && git -C ~/kiln/source pull --ff-only`, then start again. `KILN_OFF_MAIN=1` builds it anyway, with the cost the script's header names.
 - `kiln-up: refusing to start inside a Claude Code session`: start it from a terminal of your own.
 - The screen does not open, and the core says the address is in use: something else listens on port 4747. Stop it, or a Kiln that is still running.
 - The core refuses to start and names a member of the settings file it does not know: fix its name in step 8's block, and run it again.
