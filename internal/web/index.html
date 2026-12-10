@@ -159,9 +159,7 @@
   --dot-implement: var(--stage-implement);
   --dot-review: var(--stage-review);
   --dot-done: var(--stage-done);
-  --add: color-mix(in srgb, var(--green) 70%, var(--label));
   --add-soft: color-mix(in srgb, var(--green) 11%, transparent);
-  --del: color-mix(in srgb, var(--red) 80%, var(--label));
   --del-soft: color-mix(in srgb, var(--red) 10%, transparent);
   --shadow: var(--shadow-tile);
   --panel-shadow: var(--shadow-float);
@@ -244,7 +242,10 @@ button:disabled { opacity: .55; cursor: default; }
 .sb-item .ico { color: var(--accent); }
 .sb-item .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-item .count { flex: none; margin-left: auto; font-size: var(--fs-11); font-weight: 400; color: var(--label-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sb-item .count.hot { color: var(--accent-text); background: var(--accent); border-radius: 999px; padding: 0 7px; font-weight: 600; }
+/* The capsule is 17px high, drawn behind a text whose line stays normal, so
+   that the number's top is its label's (rule 8 reads lines by tops) */
+.sb-item .count.hot { position: relative; z-index: 0; color: var(--accent-text); padding: 0 7px; font-weight: 600; }
+.sb-item .count.hot::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: 50%; height: 17px; transform: translateY(-50%); background: var(--accent); border-radius: 999px; }
 .sb-foot { flex: none; margin-top: auto; padding: 8px 10px 2px; font-size: var(--fs-11); color: var(--label-2); display: grid; gap: 3px; min-width: 0; }
 .sb-foot .status { display: flex; align-items: center; gap: 6px; color: var(--label); font-weight: 500; }
 .sb-foot .lamp { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex: none; }
@@ -264,7 +265,12 @@ button:disabled { opacity: .55; cursor: default; }
 .tb-title b { font-size: var(--fs-15); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb-title span { font-size: var(--fs-11); color: var(--label-2); }
 .tb-spacer { flex: 1; }
-.tb-group { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; flex: none; }
+.tb-group {
+  display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; flex: none;
+  background: rgba(var(--toolbar-bg), calc(.35 + var(--glass) * .3));
+  box-shadow: inset 0 0 0 .5px rgba(255,255,255,calc(var(--glass) * .6)), 0 0 0 .5px var(--separator), 0 2px 10px rgba(0,0,0,calc(var(--glass) * .08));
+}
+@media (prefers-reduced-transparency: reduce) { .tb-group { background: rgb(var(--toolbar-bg)); box-shadow: 0 0 0 .5px var(--separator); } }
 .tb-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 30px; min-width: 30px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--label-2); cursor: default;
@@ -427,10 +433,11 @@ button:disabled { opacity: .55; cursor: default; }
 .tile .t-state.hot { color: var(--accent); font-weight: 500; }
 .tile .t-state.warn { color: var(--orange); font-weight: 500; }
 /* The running card's bar is a still mark, not a fraction (rules 6 and 20) */
-.tile .prog { display: block; height: 3px; border-radius: 2px; background: var(--fill-2); }
-.tile .prog.spec { background: var(--stage-spec); }
-.tile .prog.implement { background: var(--stage-implement); }
-.tile .prog.review { background: var(--stage-review); }
+.tile .prog { display: block; height: 3px; border-radius: 2px; background: var(--fill-2); --bar: var(--label-3); }
+.tile .prog::before { content: ""; display: block; height: 100%; border-radius: inherit; background: var(--bar); opacity: .45; }
+.tile .prog.spec { --bar: var(--stage-spec); }
+.tile .prog.implement { --bar: var(--stage-implement); }
+.tile .prog.review { --bar: var(--stage-review); }
 .tile .t-foot { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: var(--fs-11); color: var(--label-3); }
 .tile .t-foot > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; font-size: inherit; color: inherit; }
 .tile .t-foot .docs { margin-left: auto; }
@@ -473,15 +480,15 @@ button:disabled { opacity: .55; cursor: default; }
 .cv-top .tb-btn { height: 26px; min-width: 26px; padding: 0 4px; }
 .cv-top .tb-btn .ico { width: 16px; height: 16px; }
 .tb-btn[aria-pressed="true"] { background: var(--fill-2); color: var(--label); }
-.chip.stage { gap: 5px; font-weight: 500; }
-.chip.stage .dot { width: 7px; height: 7px; }
+.chip.stage { gap: 4px; font-weight: 500; }
+.chip.stage .ico { width: 12px; height: 12px; }
 .chip.stage.backlog { color: var(--stage-backlog); }
 .chip.stage.spec { color: var(--stage-spec); }
 .chip.stage.implement { color: var(--stage-implement); }
 .chip.stage.review { color: var(--stage-review); }
 .chip.stage.done { color: var(--stage-done); }
 .cv-title { font-size: var(--fs-17); font-weight: 600; line-height: 1.3; margin: 0; overflow-wrap: anywhere; }
-.cv-state { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--radius-group); background: var(--content-2); }
+.cv-state { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius-group); background: var(--content-2); }
 .cv-state.hot { background: color-mix(in srgb, var(--accent) 12%, var(--content)); }
 .cv-state.warn { background: color-mix(in srgb, var(--orange) 13%, var(--content)); }
 .cv-state > .ico { width: 18px; height: 18px; color: var(--label-2); }
@@ -545,13 +552,23 @@ button:disabled { opacity: .55; cursor: default; }
 pre.output.comment { max-height: none; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
 .comments .after { margin: 0; font-size: var(--fs-12); color: var(--label-2); }
 /* The runs, newest first */
-.runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.runs .id { font-family: var(--mono); font-size: 11.5px; color: var(--text); overflow-wrap: anywhere; }
-.runs .line { font-size: var(--fs-12); color: var(--label-2); overflow-wrap: anywhere; }
-.runs .why { font-size: 12.5px; color: var(--text-2); margin-top: 2px; overflow-wrap: anywhere; }
-.runs .reached { margin-top: 2px; }
-.runs .reached .facts { display: flex; flex-wrap: wrap; gap: 0 6px; }
-.runs .reached .fact:not(:last-child)::after { content: "\00a0·"; color: var(--faint); }
+.runs { list-style: none; margin: 0; padding: 0; }
+.runs > li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 10px; padding: 6px 0; font-size: var(--fs-12); }
+.runs > li > .ico { width: 14px; height: 14px; color: var(--label-3); margin-top: 1px; }
+.runs .id { font-family: var(--mono); font-size: var(--fs-11-5); color: var(--label); overflow-wrap: anywhere; }
+.runs .line { color: var(--label-2); overflow-wrap: anywhere; }
+.runs .at { color: var(--label-3); white-space: nowrap; }
+.runs .why { grid-column: 2 / -1; color: var(--label-2); overflow-wrap: anywhere; }
+.runs .reached { grid-column: 2 / -1; }
+.hosts { width: 100%; border-collapse: collapse; font-size: var(--fs-12); }
+.hosts td { padding: 5px 0; border-top: .5px solid var(--separator); vertical-align: top; }
+.hosts td:first-child { white-space: nowrap; width: 1%; padding-right: 10px; }
+.hosts td:last-child { text-align: right; color: var(--label-2); }
+.hosts .host { display: block; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: var(--fs-11-5); }
+.hosts .facts { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 6px; }
+.hosts .fact { font-size: inherit; color: inherit; }
+.hosts .fact:not(:last-child)::after { content: "\00a0·"; color: var(--label-3); }
+.hosts .mark { color: var(--orange); font-weight: 600; }
 .inspector .section { margin-top: 0; }
 /* A document's table fits the pane: it takes its width, and its cells wrap */
 .inspector .doc table { font-size: var(--fs-12); }
@@ -567,63 +584,59 @@ pre.output.comment { max-height: none; overflow: visible; white-space: pre-wrap;
   border-radius: 10px; padding: 10px 14px; margin: 0 0 16px;
   background: var(--surface); border: 1px solid var(--line-soft); border-left: 3px solid var(--accent);
 }
-.yournote .label { font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
+.yournote .label { font-size: var(--fs-11); font-weight: 600; color: var(--label-2); margin: 0 0 4px; display: flex; align-items: center; gap: 6px; }
+.yournote .label .ico { width: 13px; height: 13px; }
 .words { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: 13.5px; }
 .st-why .words { margin-top: 4px; color: var(--label); font-size: var(--fs-12); }
 #p-note .yournote { margin: 0; }
 .section { margin-top: 26px; }
 .section > h2 {
-  font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
-  color: var(--muted); margin: 0 0 10px; display: flex; align-items: center; gap: 8px;
+  font-size: var(--fs-11); font-weight: 600; letter-spacing: 0; text-transform: none;
+  color: var(--label-2); margin: 0 0 6px; display: flex; align-items: center; gap: 6px;
 }
+.section > h2 .ico { width: 13px; height: 13px; }
+.section > h2 .elapsed { margin-left: auto; color: var(--label); }
 .section > h2 .sub { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--faint); font-family: var(--mono); font-size: 11.5px; }
 .cardtext {
-  white-space: pre-wrap; overflow-wrap: anywhere;
-  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px;
-  padding: 12px 14px; margin: 0; font: 13.5px/1.55 var(--sans); color: var(--text-2);
+  background: var(--content-2); border-radius: var(--radius-group); padding: 12px 14px;
+  overflow-wrap: anywhere; white-space: pre-wrap; margin: 0; font: inherit; line-height: 1.5;
 }
-.live-run {
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
-  border-radius: 12px; overflow: hidden; background: var(--surface);
-}
-.live-run .head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 12.5px; color: var(--text-2); border-bottom: 1px solid var(--line-soft); }
-.live-run .head .mono { color: var(--muted); }
-.live-run .head .elapsed { margin-left: auto; color: var(--accent); font-weight: 600; }
-.log { max-height: 340px; overflow-y: auto; scrollbar-gutter: stable; padding: 8px 0; font-size: 12.5px; }
-.log .item { display: grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 4px 14px; }
-.log .item .at { font-family: var(--mono); color: var(--faint); font-size: 11.5px; padding-top: 1px; }
-.log .item .what { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--text-2); }
-.log .item.tool .what { font-family: var(--mono); font-size: 12px; color: var(--muted); }
-.log .item.tool .name { color: var(--text); font-weight: 600; margin-right: 8px; }
-.log .waiting { color: var(--faint); padding: 6px 14px; }
+.live-head { display: flex; align-items: center; gap: 10px; padding: 0 0 6px; font-size: var(--fs-12); color: var(--label-2); }
+.live-head .mono { color: var(--label-3); overflow-wrap: anywhere; min-width: 0; }
+.feed { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; scrollbar-gutter: stable; font-size: var(--fs-12); }
+.feed li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; padding: 5px 0; }
+.feed li > .ico { width: 14px; height: 14px; color: var(--label-3); margin-top: 1px; }
+.feed .at { color: var(--label-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.feed .what { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--label); }
+.feed .tool .what { font-family: var(--mono); font-size: var(--fs-11-5); color: var(--label-2); }
+.feed .tool .name { color: var(--label); font-weight: 600; margin-right: 8px; }
+.feed .waiting { display: block; color: var(--label-3); }
 
 /* A document */
-.doc {
-  background: var(--surface); border: 1px solid var(--line-soft); border-radius: 12px;
-  padding: 6px 26px 18px; color: var(--text-2); line-height: 1.62; font-size: 14px;
-  overflow-wrap: anywhere;
-}
+.doc { background: var(--content-2); border-radius: var(--radius-group); padding: 12px 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.doc > :first-child, .doc > .md > :first-child { margin-top: 0; }
+.doc > :last-child, .doc > .md > :last-child { margin-bottom: 0; }
 /* The documents: a segmented control of the kinds, as the tabs' strip but
    with rounded corners (rules 7 and 8), and a panel per kind: the newest
    document, who wrote it and when, under it, its note and the earlier ones. */
 .docs-nav { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--fill); margin: 0 0 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .docs-nav [role="tab"] { border-radius: 8px; }
+/* The box is a text line high and the glyph 13px, centred in it (rule 8 reads lines by tops) */
+.docs-nav [role="tab"] { line-height: 16px; }
+.docs-nav .ico { width: 13px; height: 16px; }
 .doc-by { font-size: var(--fs-11); color: var(--label-3); margin-top: 6px; overflow-wrap: anywhere; }
 .doc-by .mono { font-family: var(--mono); }
 .doc-kind .yournote { margin: 10px 0 0; }
 .doc-kind .older { margin-top: 10px; }
 .older .doc-old + .doc-old { margin-top: 12px; }
-.doc h1, .doc h2, .doc h3, .doc h4, .doc h5, .doc h6 { color: var(--text); line-height: 1.3; margin: 1.3em 0 .5em; font-weight: 650; }
-.doc h1 { font-size: 20px; }
-.doc h2 { font-size: 16.5px; padding-bottom: 6px; border-bottom: 1px solid var(--line-soft); }
-.doc h3 { font-size: 14.5px; }
-.doc h4, .doc h5, .doc h6 { font-size: 13.5px; color: var(--text-2); }
+.doc :is(h1, h2, h3, h4, h5, h6) { margin: 10px 0 4px; font-size: var(--text-size); font-weight: 600; line-height: 1.3; }
+.doc :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
 .doc p { margin: .6em 0; }
 .doc ul, .doc ol { margin: .5em 0; padding-left: 1.5em; }
 .doc li { margin: .2em 0; }
 .doc li::marker { color: var(--faint); }
 .doc strong { color: var(--text); font-weight: 650; }
-.doc code { font-family: var(--mono); font-size: 12.5px; background: var(--bg-2); border: 1px solid var(--line-soft); border-radius: 5px; padding: 1px 5px; }
+.doc code { font-family: var(--mono); font-size: .9em; background: var(--fill); padding: 0 4px; border-radius: 4px; }
 .doc pre { background: var(--bg-2); border: 1px solid var(--line-soft); border-radius: 8px; padding: 12px 14px; margin: .8em 0; }
 .doc pre code { background: none; border: 0; padding: 0; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .doc a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; }
@@ -668,15 +681,15 @@ pre.output.comment { max-height: none; overflow: visible; white-space: pre-wrap;
 .fhead > .ico { color: var(--label-2); }
 .file .wf { display: inline-flex; flex: none; }
 .file .wf .ico { color: var(--orange); }
-.file .path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-11-5); color: var(--label); font-weight: 600; }
+.file .path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-11-5); color: var(--label); font-weight: 400; }
 .file .tag { flex: none; font-size: var(--fs-11); color: var(--label-2); border: 1px solid var(--separator); border-radius: 999px; padding: 0 7px; }
 .file .counts { flex: none; margin-left: auto; font-size: var(--fs-11); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .file .counts .del-n { margin-left: 6px; }
 .file pre { margin: 0; padding: 6px 0; font: var(--fs-11-5)/1.55 var(--mono); overflow-x: auto; tab-size: 4; }
 .file pre .lines { display: inline-block; min-width: 100%; }
 .file pre .l { display: block; padding: 0 12px; white-space: pre; color: var(--text-2); }
-.file pre .l.add { color: var(--add); background: color-mix(in srgb, var(--green) 13%, transparent); }
-.file pre .l.del { color: var(--del); background: color-mix(in srgb, var(--red) 12%, transparent); }
+.file pre .l.add { color: var(--label); background: color-mix(in srgb, var(--green) 13%, transparent); }
+.file pre .l.del { color: var(--label); background: color-mix(in srgb, var(--red) 12%, transparent); }
 .file pre .l.hunk { color: var(--label-3); padding-top: 4px; padding-bottom: 2px; }
 .file pre .l.note { color: var(--muted); font-style: italic; }
 .older summary { cursor: pointer; color: var(--muted); font-size: 12.5px; padding: 6px 2px; }
@@ -855,13 +868,13 @@ dialog.sheet::backdrop { transition: opacity .2s ease; }
     <div class="cv-panel" role="tabpanel" id="p-panel-overview" aria-labelledby="p-tab-overview" tabindex="0">
       <dl class="cv-facts" id="p-facts">
         <div class="row" id="p-cost-row" hidden><dt>Cost</dt><dd id="p-cost"></dd></div>
-        <div class="row" id="p-interventions-row" hidden><dt>Interventions</dt><dd id="p-interventions"></dd></div>
+        <div class="row" id="p-interventions-row"><dt>Interventions</dt><dd id="p-interventions"></dd></div>
         <div class="rows" id="p-order"></div>
       </dl>
       <div id="p-note"></div>
       <div id="p-findings"></div>
-      <div class="section"><h2>The card</h2><pre class="cardtext" id="p-text"></pre></div>
-      <div class="section"><h2>History</h2><ol class="hist" id="p-history"></ol></div>
+      <div class="section"><h2 id="p-h-card">The card</h2><pre class="cardtext" id="p-text"></pre></div>
+      <div class="section"><h2 id="p-h-history">History</h2><ol class="hist" id="p-history"></ol></div>
     </div>
     <div class="cv-panel" role="tabpanel" id="p-panel-comments" aria-labelledby="p-tab-comments" tabindex="0" hidden><div id="p-comments"></div></div>
     <div class="cv-panel" role="tabpanel" id="p-panel-documents" aria-labelledby="p-tab-documents" tabindex="0" hidden><div id="p-docs"></div></div>
@@ -1046,7 +1059,10 @@ const ICONS = {
   // magnifying-glass
   search: ["M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"],
   // file-text
-  spec: ["M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z"],
+  spec: [
+    "M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z",
+    "M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,176H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm0-32H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm-8-56V44l44,44Z",
+  ],
   // chat-circle-text
   comment: [
     "M168,112a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,112Zm-8,24H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm72-8A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-16,0A88,88,0,1,0,51.81,172.06a8,8,0,0,1,.66,6.54L40,216,77.4,203.53a7.85,7.85,0,0,1,2.53-.42,8,8,0,0,1,4,1.08A88,88,0,0,0,216,128Z",
@@ -1063,9 +1079,15 @@ const ICONS = {
     "M236.8,188.09,149.35,36.22h0a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM120,104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm8,88a12,12,0,1,1,12-12A12,12,0,0,1,128,192Z",
   ],
   // link-break
-  unlinked: ["M198.63,57.37a32,32,0,0,0-45.19-.06L141.79,69.52a8,8,0,0,1-11.58-11l11.72-12.29a1.59,1.59,0,0,1,.13-.13,48,48,0,0,1,67.88,67.88,1.59,1.59,0,0,1-.13.13l-12.29,11.72a8,8,0,0,1-11-11.58l12.21-11.65A32,32,0,0,0,198.63,57.37ZM114.21,186.48l-11.65,12.21a32,32,0,0,1-45.25-45.25l12.21-11.65a8,8,0,0,0-11-11.58L46.19,141.93a1.59,1.59,0,0,0-.13.13,48,48,0,0,0,67.88,67.88,1.59,1.59,0,0,0,.13-.13l11.72-12.29a8,8,0,1,0-11.58-11ZM216,152H192a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16ZM40,104H64a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16Zm120,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V192A8,8,0,0,0,160,184ZM96,72a8,8,0,0,0,8-8V40a8,8,0,0,0-16,0V64A8,8,0,0,0,96,72Z"],
+  unlinked: [
+    "M198.63,57.37a32,32,0,0,0-45.19-.06L141.79,69.52a8,8,0,0,1-11.58-11l11.72-12.29a1.59,1.59,0,0,1,.13-.13,48,48,0,0,1,67.88,67.88,1.59,1.59,0,0,1-.13.13l-12.29,11.72a8,8,0,0,1-11-11.58l12.21-11.65A32,32,0,0,0,198.63,57.37ZM114.21,186.48l-11.65,12.21a32,32,0,0,1-45.25-45.25l12.21-11.65a8,8,0,0,0-11-11.58L46.19,141.93a1.59,1.59,0,0,0-.13.13,48,48,0,0,0,67.88,67.88,1.59,1.59,0,0,0,.13-.13l11.72-12.29a8,8,0,1,0-11.58-11ZM216,152H192a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16ZM40,104H64a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16Zm120,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V192A8,8,0,0,0,160,184ZM96,72a8,8,0,0,0,8-8V40a8,8,0,0,0-16,0V64A8,8,0,0,0,96,72Z",
+    "M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM96,64a8,8,0,0,1,16,0V80a8,8,0,0,1-16,0ZM64,96H80a8,8,0,0,1,0,16H64a8,8,0,0,1,0-16Zm64.08,85.66-7.21,7.21a38,38,0,1,1-53.74-53.74l7.21-7.21a8,8,0,1,1,11.32,11.31l-7.22,7.21a22,22,0,0,0,31.12,31.12l7.21-7.22a8,8,0,1,1,11.31,11.32ZM160,192a8,8,0,0,1-16,0V176a8,8,0,0,1,16,0Zm32-32H176a8,8,0,0,1,0-16h16a8,8,0,0,1,0,16Zm-3.13-39.13-7.21,7.21a8,8,0,1,1-11.32-11.31l7.22-7.21a22,22,0,0,0-31.12-31.12l-7.21,7.22a8,8,0,1,1-11.31-11.32l7.21-7.21a38,38,0,1,1,53.74,53.74Z",
+  ],
   // lightbulb
-  proposal: ["M176,232a8,8,0,0,1-8,8H88a8,8,0,0,1,0-16h80A8,8,0,0,1,176,232Zm40-128a87.55,87.55,0,0,1-33.64,69.21A16.24,16.24,0,0,0,176,186v6a16,16,0,0,1-16,16H96a16,16,0,0,1-16-16v-6a16,16,0,0,0-6.23-12.66A87.59,87.59,0,0,1,40,104.49C39.74,56.83,78.26,17.14,125.88,16A88,88,0,0,1,216,104Zm-16,0a72,72,0,0,0-73.74-72c-39,.92-70.47,33.39-70.26,72.39a71.65,71.65,0,0,0,27.64,56.3A32,32,0,0,1,96,186v6h64v-6a32.15,32.15,0,0,1,12.47-25.35A71.65,71.65,0,0,0,200,104Zm-16.11-9.34a57.6,57.6,0,0,0-46.56-46.55,8,8,0,0,0-2.66,15.78c16.57,2.79,30.63,16.85,33.44,33.45A8,8,0,0,0,176,104a9,9,0,0,0,1.35-.11A8,8,0,0,0,183.89,94.66Z"],
+  proposal: [
+    "M176,232a8,8,0,0,1-8,8H88a8,8,0,0,1,0-16h80A8,8,0,0,1,176,232Zm40-128a87.55,87.55,0,0,1-33.64,69.21A16.24,16.24,0,0,0,176,186v6a16,16,0,0,1-16,16H96a16,16,0,0,1-16-16v-6a16,16,0,0,0-6.23-12.66A87.59,87.59,0,0,1,40,104.49C39.74,56.83,78.26,17.14,125.88,16A88,88,0,0,1,216,104Zm-16,0a72,72,0,0,0-73.74-72c-39,.92-70.47,33.39-70.26,72.39a71.65,71.65,0,0,0,27.64,56.3A32,32,0,0,1,96,186v6h64v-6a32.15,32.15,0,0,1,12.47-25.35A71.65,71.65,0,0,0,200,104Zm-16.11-9.34a57.6,57.6,0,0,0-46.56-46.55,8,8,0,0,0-2.66,15.78c16.57,2.79,30.63,16.85,33.44,33.45A8,8,0,0,0,176,104a9,9,0,0,0,1.35-.11A8,8,0,0,0,183.89,94.66Z",
+    "M176,232a8,8,0,0,1-8,8H88a8,8,0,0,1,0-16h80A8,8,0,0,1,176,232Zm40-128a87.55,87.55,0,0,1-33.64,69.21A16.24,16.24,0,0,0,176,186v6a16,16,0,0,1-16,16H96a16,16,0,0,1-16-16v-6a16,16,0,0,0-6.23-12.66A87.59,87.59,0,0,1,40,104.49C39.74,56.83,78.26,17.14,125.88,16A88,88,0,0,1,216,104Zm-32.11-9.34a57.6,57.6,0,0,0-46.56-46.55,8,8,0,0,0-2.66,15.78c16.57,2.79,30.63,16.85,33.44,33.45A8,8,0,0,0,176,104a9,9,0,0,0,1.35-.11A8,8,0,0,0,183.89,94.66Z",
+  ],
   // check-circle
   check: ["M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"],
   // git-merge
@@ -1080,7 +1102,10 @@ const ICONS = {
   // queue
   queued: ["M32,64a8,8,0,0,1,8-8H216a8,8,0,0,1,0,16H40A8,8,0,0,1,32,64Zm104,56H40a8,8,0,0,0,0,16h96a8,8,0,0,0,0-16Zm0,64H40a8,8,0,0,0,0,16h96a8,8,0,0,0,0-16Zm112-24a8,8,0,0,1-3.76,6.78l-64,40A8,8,0,0,1,168,200V120a8,8,0,0,1,12.24-6.78l64,40A8,8,0,0,1,248,160Zm-23.09,0L184,134.43v51.14Z"],
   // git-pull-request
-  pr: ["M104,64A32,32,0,1,0,64,95v66a32,32,0,1,0,16,0V95A32.06,32.06,0,0,0,104,64ZM56,64A16,16,0,1,1,72,80,16,16,0,0,1,56,64ZM88,192a16,16,0,1,1-16-16A16,16,0,0,1,88,192Zm120-31V110.63a23.85,23.85,0,0,0-7-17L163.31,56H192a8,8,0,0,0,0-16H144a8,8,0,0,0-8,8V96a8,8,0,0,0,16,0V67.31L189.66,105a8,8,0,0,1,2.34,5.66V161a32,32,0,1,0,16,0Zm-8,47a16,16,0,1,1,16-16A16,16,0,0,1,200,208Z"],
+  pr: [
+    "M104,64A32,32,0,1,0,64,95v66a32,32,0,1,0,16,0V95A32.06,32.06,0,0,0,104,64ZM56,64A16,16,0,1,1,72,80,16,16,0,0,1,56,64ZM88,192a16,16,0,1,1-16-16A16,16,0,0,1,88,192Zm120-31V110.63a23.85,23.85,0,0,0-7-17L163.31,56H192a8,8,0,0,0,0-16H144a8,8,0,0,0-8,8V96a8,8,0,0,0,16,0V67.31L189.66,105a8,8,0,0,1,2.34,5.66V161a32,32,0,1,0,16,0Zm-8,47a16,16,0,1,1,16-16A16,16,0,0,1,200,208Z",
+    "M104,64A32,32,0,1,0,64,95v66a32,32,0,1,0,16,0V95A32.06,32.06,0,0,0,104,64ZM88,192a16,16,0,1,1-16-16A16,16,0,0,1,88,192Zm144,0a32,32,0,1,1-40-31V110.63a8,8,0,0,0-2.34-5.66L152,67.31V96a8,8,0,0,1-16,0V48a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H163.31L201,93.66a23.85,23.85,0,0,1,7,17V161A32.06,32.06,0,0,1,232,192Z",
+  ],
   // arrow-u-up-left
   sendback: ["M232,144a64.07,64.07,0,0,1-64,64H80a8,8,0,0,1,0-16h88a48,48,0,0,0,0-96H51.31l34.35,34.34a8,8,0,0,1-11.32,11.32l-48-48a8,8,0,0,1,0-11.32l48-48A8,8,0,0,1,85.66,45.66L51.31,80H168A64.07,64.07,0,0,1,232,144Z"],
   // circle-dashed
@@ -1098,6 +1123,38 @@ const ICONS = {
   ],
   // play
   play: ["M232.4,114.49,88.32,26.35a16,16,0,0,0-16.2-.3A15.86,15.86,0,0,0,64,39.87V216.13A15.94,15.94,0,0,0,80,232a16.07,16.07,0,0,0,8.36-2.35L232.4,141.51a15.81,15.81,0,0,0,0-27ZM80,215.94V40l143.83,88Z"],
+  // clock-counter-clockwise
+  history: ["M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z"],
+  // code
+  code: [
+    "M69.12,94.15,28.5,128l40.62,33.85a8,8,0,1,1-10.24,12.29l-48-40a8,8,0,0,1,0-12.29l48-40a8,8,0,0,1,10.24,12.3Zm176,27.7-48-40a8,8,0,1,0-10.24,12.3L227.5,128l-40.62,33.85a8,8,0,1,0,10.24,12.29l48-40a8,8,0,0,0,0-12.29ZM162.73,32.48a8,8,0,0,0-10.25,4.79l-64,176a8,8,0,0,0,4.79,10.26A8.14,8.14,0,0,0,96,224a8,8,0,0,0,7.52-5.27l64-176A8,8,0,0,0,162.73,32.48Z",
+    "M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM92.8,145.6a8,8,0,1,1-9.6,12.8l-32-24a8,8,0,0,1,0-12.8l32-24a8,8,0,0,1,9.6,12.8L69.33,128Zm58.89-71.4-32,112a8,8,0,1,1-15.38-4.4l32-112a8,8,0,0,1,15.38,4.4Zm53.11,60.2-32,24a8,8,0,0,1-9.6-12.8L186.67,128,163.2,110.4a8,8,0,1,1,9.6-12.8l32,24a8,8,0,0,1,0,12.8Z",
+  ],
+  // eye
+  review: [
+    "M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z",
+    "M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,168a40,40,0,1,1,40-40A40,40,0,0,1,128,168Z",
+  ],
+  // list-dashes
+  backlog: [
+    "M88,64a8,8,0,0,1,8-8H216a8,8,0,0,1,0,16H96A8,8,0,0,1,88,64Zm128,56H96a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Zm0,64H96a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16ZM56,56H40a8,8,0,0,0,0,16H56a8,8,0,0,0,0-16Zm0,64H40a8,8,0,0,0,0,16H56a8,8,0,0,0,0-16Zm0,64H40a8,8,0,0,0,0,16H56a8,8,0,0,0,0-16Z",
+    "M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,184H64a8,8,0,0,1,0-16h8a8,8,0,0,1,0,16Zm0-48H64a8,8,0,0,1,0-16h8a8,8,0,0,1,0,16Zm0-48H64a8,8,0,0,1,0-16h8a8,8,0,0,1,0,16Zm120,96H104a8,8,0,0,1,0-16h88a8,8,0,0,1,0,16Zm0-48H104a8,8,0,0,1,0-16h88a8,8,0,0,1,0,16Zm0-48H104a8,8,0,0,1,0-16h88a8,8,0,0,1,0,16Z",
+  ],
+  // pencil-simple-line
+  edit: [
+    "M227.32,73.37,182.63,28.69a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H216a8,8,0,0,0,0-16H115.32l112-112A16,16,0,0,0,227.32,73.37ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.69,147.32,64l24-24L216,84.69Z",
+    "M227.32,73.37,182.63,28.69a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H216a8,8,0,0,0,0-16H115.32l112-112A16,16,0,0,0,227.32,73.37ZM192,108.69,147.32,64l24-24L216,84.69Z",
+  ],
+  // hammer
+  implement: [
+    "M251.34,112,183.88,44.08a96.1,96.1,0,0,0-135.77,0l-.09.09L34.25,58.4A8,8,0,0,0,45.74,69.53L59.47,55.35a79.92,79.92,0,0,1,18.71-13.9L124.68,88l-96,96a16,16,0,0,0,0,22.63l20.69,20.69a16,16,0,0,0,22.63,0l96-96,14.34,14.34h0L200,163.3a16,16,0,0,0,22.63,0l28.69-28.69A16,16,0,0,0,251.34,112ZM60.68,216,40,195.31l68-68L128.68,148ZM162.34,114.32,140,136.67,119.31,116l22.35-22.35a8,8,0,0,0,0-11.32L94.32,35a80,80,0,0,1,78.23,20.41l44.22,44.51L188,128.66l-14.34-14.34A8,8,0,0,0,162.34,114.32Zm49,37.66-12-12L228,111.25l12,12Z",
+    "M251.34,112,183.88,44.08a96.1,96.1,0,0,0-135.77,0l-.09.09L34.25,58.4A8,8,0,0,0,45.74,69.53L59.47,55.35a79.92,79.92,0,0,1,18.71-13.9L124.68,88l-96,96a16,16,0,0,0,0,22.63l20.69,20.69a16,16,0,0,0,22.63,0l96-96,32,32a16,16,0,0,0,22.63,0l28.69-28.69A16,16,0,0,0,251.34,112Zm-89,2.33L140,136.67,119.31,116l22.35-22.35a8,8,0,0,0,0-11.32L94.32,35a80,80,0,0,1,78.23,20.41l44.22,44.51L188,128.66l-14.34-14.34A8,8,0,0,0,162.34,114.32Zm49,37.66-12-12L228,111.25l12,12Z",
+  ],
+  // check
+  done: [
+    "M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z",
+    "M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM205.66,85.66l-96,96a8,8,0,0,1-11.32,0l-40-40a8,8,0,0,1,11.32-11.32L104,164.69l90.34-90.35a8,8,0,0,1,11.32,11.32Z",
+  ],
   // arrow-clockwise
   reload: ["M240,56v48a8,8,0,0,1-8,8H184a8,8,0,0,1,0-16H211.4L184.81,71.64l-.25-.24a80,80,0,1,0-1.67,114.78,8,8,0,0,1,11,11.63A95.44,95.44,0,0,1,128,224h-1.32A96,96,0,1,1,195.75,60L224,85.8V56a8,8,0,1,1,16,0Z"],
 };
@@ -1117,6 +1174,24 @@ function icon(name, filled) {
   box.append(svg);
   return box;
 }
+
+// heading is a section's h2: its icon, then its words.
+function heading(name, text) {
+  const h = el("h2");
+  h.append(icon(name), document.createTextNode(text));
+  return h;
+}
+
+// labelOf is the label of a note of the developer's: its icon, then its words.
+function labelOf(text) {
+  const l = el("div", "label");
+  l.append(icon("comment"), document.createTextNode(text));
+  return l;
+}
+
+// The stage's icon, on the inspector's chip, and the kind of document's.
+const STAGE_ICON = { backlog: "backlog", spec: "edit", implement: "implement", review: "review", done: "done" };
+const KIND_ICON = { spec: "edit", report: "implement", review: "review", "pull-request": "pr" };
 
 let skew = 0;           // the core's clock minus this one's, in ms
 let openId = null;      // the card whose page is open
@@ -1260,12 +1335,25 @@ function tickClocks() {
 function clock(d) {
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 }
+// when is a time as the card's page writes it, with no seconds: the weekday
+// and the hours for a time less than seven days before the core's clock or
+// after it, the date and the hours otherwise. exact is the same time in full,
+// for a title.
 function when(at) {
   const d = new Date(at);
-  const today = new Date();
-  const time = clock(d);
-  if (d.toDateString() === today.toDateString()) return time;
-  return d.toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + time;
+  const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  if (Date.now() + skew - d.getTime() < 7 * 24 * 3600 * 1000) return d.toLocaleDateString([], { weekday: "short" }) + " " + hm;
+  return d.toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + hm;
+}
+function exact(at) {
+  const d = new Date(at);
+  return d.toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + clock(d);
+}
+// whenEl is a time as a span, its exact time as the title.
+function whenEl(cls, at) {
+  const e = el("span", cls, when(at));
+  e.title = exact(at);
+  return e;
 }
 
 async function api(method, path, body) {
@@ -1719,7 +1807,7 @@ function rowKind(c, group) {
 
 function leadOf([colour, name]) {
   const l = el("span", "lead " + colour);
-  l.append(icon(name));
+  l.append(icon(name, true));
   return l;
 }
 
@@ -2294,7 +2382,7 @@ function renderCard(c) {
   part("head", [c.id, c.title, c.stage, manyRepos, c.repo, c.pull_request], () => {
     const stage = $("p-stage");
     stage.className = "chip stage " + c.stage;
-    stage.replaceChildren(el("span", "dot " + c.stage), document.createTextNode(STAGE_NAME[c.stage]));
+    stage.replaceChildren(icon(STAGE_ICON[c.stage], true), document.createTextNode(STAGE_NAME[c.stage]));
     stage.hidden = false;
     // With more than one repo the card names its own (ADR 0014); "·" keeps
     // to the number before it (rule 16).
@@ -2339,7 +2427,7 @@ function renderCard(c) {
     box.replaceChildren();
     if (!c.note) return;
     const n = el("div", "yournote");
-    n.append(el("div", "label", "Your note to the " + STAGE_NAME[c.stage].toLowerCase() + " run"), el("div", "words", c.note));
+    n.append(labelOf("Your note to the " + STAGE_NAME[c.stage].toLowerCase() + " run"), el("div", "words", c.note));
     box.append(n);
   });
   part("findings", [needsYou(c) && sentBack(c), c.documents], () => {
@@ -2349,7 +2437,7 @@ function renderCard(c) {
     const sec = el("div", "section");
     const doc = el("div", "doc");
     doc.append(markdown(c.documents[c.documents.length - 1].text));
-    sec.append(el("h2", null, "Review's findings"), doc);
+    sec.append(heading("review", "Review's findings"), doc);
     box.append(sec);
   });
   part("comments", [feedbackOf(c), feedbackCard(c)], () => renderComments(c));
@@ -2360,17 +2448,14 @@ function renderCard(c) {
     logFollows = true;
     if (!c.run) return;
     const sec = el("div", "section");
-    const h = el("h2", null, "The run in flight");
-    sec.append(h);
-    const live = el("div", "live-run");
-    const head = el("div", "head");
+    const h = heading("clock", "The run in flight");
+    if (c.run.since) { const t = el("span", "elapsed"); t.dataset.since = c.run.since; h.append(t); }
+    const head = el("div", "live-head");
     head.append(el("span", "pulse"), el("span", null, "Working"), el("span", "mono", c.run.id + " · " + c.run.model));
-    if (c.run.since) { const t = el("span", "elapsed"); t.dataset.since = c.run.since; head.append(t); }
-    const log = el("div", "log");
+    const log = el("ol", "feed");
     log.id = "p-log";
-    log.append(el("div", "waiting", "Nothing yet. What the run writes and does shows here as it comes."));
-    live.append(head, log);
-    sec.append(live);
+    log.append(el("li", "waiting", "Nothing yet. What the run writes and does shows here as it comes."));
+    sec.append(h, head, log);
     box.append(sec);
   });
   if (c.run) renderActivity(c.activity);
@@ -2500,8 +2585,8 @@ function renderFacts(c) {
     }
   }
   $("p-cost-row").hidden = !c.cost;
-  $("p-interventions").textContent = c.interventions > 0 ? num(c.interventions) : "";
-  $("p-interventions-row").hidden = !(c.interventions > 0);
+  $("p-interventions").textContent = num(c.interventions);
+  $("p-interventions-row").hidden = false;
   const rows = [];
   if (manyRepos) rows.push(factRow("Repo", [c.repo]));
   if (c.predecessors.length) {
@@ -2516,7 +2601,6 @@ function renderFacts(c) {
   // Kiln links no work item itself: its number, as the Git host writes it.
   if (c.work_item) rows.push(factRow("Work item", ["#" + c.work_item]));
   $("p-order").replaceChildren(...rows);
-  $("p-facts").hidden = !c.cost && !(c.interventions > 0) && !rows.length;
 }
 
 // renderComments shows each read of a reviewer's comments, newest first,
@@ -2545,13 +2629,14 @@ function renderRuns(runs) {
   box.replaceChildren();
   if (!runs.length) return;
   const sec = el("div", "section");
-  sec.append(el("h2", null, "Runs"));
+  sec.append(heading("history", "Runs"));
   const ol = el("ol", "runs");
   for (const r of runs.slice().reverse()) {
     const li = el("li");
     const bits = [r.model, r.effort, r.ending || "in flight"];
-    if (r.started) bits.push(when(r.started));
-    li.append(el("div", "id", r.id), el("div", "line", bits.filter(Boolean).join(SEP)));
+    const mid = el("div");
+    mid.append(el("div", "id", r.id), el("div", "line", bits.filter(Boolean).join(SEP)));
+    li.append(icon("clock"), mid, r.started ? whenEl("at", r.started) : el("span"));
     reachedInto(li, r);
     ol.append(li);
   }
@@ -3025,12 +3110,11 @@ async function sendNote() {
 }
 
 function activityItem(a) {
-  const it = el("div", "item " + a.kind);
-  it.append(el("span", "at", clock(new Date(a.at))));
+  const it = el("li", a.kind);
   const what = el("span", "what");
   if (a.kind === "tool") { what.append(el("span", "name", a.tool), document.createTextNode(a.text)); }
   else what.textContent = a.text;
-  it.append(what);
+  it.append(icon(a.kind === "tool" ? "code" : "comment"), what, el("span", "at", clock(new Date(a.at))));
   return it;
 }
 
@@ -3070,7 +3154,7 @@ function logAtBottom(log) {
 // specNote shows the developer's note on approving a spec, as text, under it.
 function specNote(note) {
   const n = el("div", "yournote");
-  n.append(el("div", "label", "Your note on approving this spec"), el("div", "words", note));
+  n.append(labelOf("Your note on approving this spec"), el("div", "words", note));
   return n;
 }
 
@@ -3104,7 +3188,8 @@ function renderDocuments(docs, history) {
   nav.hidden = kinds.length < 2;
   box.append(nav);
   for (const kind of kinds) {
-    const b = el("button", null, KIND_NAME[kind] || kind);
+    const b = el("button");
+    b.append(icon(KIND_ICON[kind] || "spec"), document.createTextNode(KIND_NAME[kind] || kind));
     b.type = "button";
     b.id = "p-kind-" + kind;
     b.dataset.kind = kind;
@@ -3144,6 +3229,7 @@ function renderDocuments(docs, history) {
 function showKind(kind) {
   for (const b of $("p-docs").querySelectorAll('.docs-nav [role="tab"]')) {
     const on = b.dataset.kind === kind;
+    b.firstChild.replaceWith(icon(KIND_ICON[b.dataset.kind] || "spec", on));
     b.setAttribute("aria-selected", String(on));
     b.tabIndex = on ? 0 : -1;
     $(b.getAttribute("aria-controls")).hidden = !on;
@@ -3307,16 +3393,22 @@ function reachedInto(li, r) {
   if (!r) return;
   if (r.reached_error) { li.append(el("div", "why", "The hosts it reached cannot be read: " + r.reached_error)); return; }
   if (!r.reached || !r.reached.length) return;
-  const box = el("div", "reached");
+  const box = el("table", "hosts reached");
   for (const h of r.reached) {
-    const cls = h.marked ? "failed" : "";
-    const facts = [[(cls ? cls + " " : "") + "mono", h.host],
-      [cls, h.connections === 1 ? "1 connection" : num(h.connections) + " connections"],
+    const cls = h.marked ? "mark" : "";
+    const facts = [[cls, h.connections === 1 ? "1 connection" : num(h.connections) + " connections"],
       [cls, bytesText(h.sent) + " sent"],
       [cls, bytesText(h.received) + " received"]];
     if (h.not_counted > 0) facts.push([cls, num(h.not_counted) + " not counted", "connections whose end the way out did not write: their bytes are not in the totals"]);
-    if (h.marked) facts.push(["failed", "sent over " + SENT_MARK]);
-    box.append(factsOf(facts));
+    if (h.marked) facts.push(["mark", "sent over " + SENT_MARK]);
+    const host = el("span", "host" + (cls ? " " + cls : ""), h.host);
+    host.title = h.host;
+    const tr = el("tr");
+    const a = el("td"), b = el("td");
+    a.append(host);
+    b.append(factsOf(facts));
+    tr.append(a, b);
+    box.append(tr);
   }
   li.append(box);
 }
@@ -3342,7 +3434,7 @@ function renderHistory(history) {
     if (e.proposal) {
       // A move on a proposal changes no card: its reason is its line.
       const li = el("li", "h-entry proposal");
-      head.append(el("span", "h-to", e.reason), el("span", "h-by", "by you"), el("span", "h-when", when(e.at)));
+      head.append(el("span", "h-to", e.reason), el("span", "h-by", "by you"), whenEl("h-when", e.at));
       li.append(head);
       if (e.note) li.append(el("div", "h-note", e.note));
       ol.append(li);
@@ -3352,7 +3444,7 @@ function renderHistory(history) {
     const to = e.did ? DID[e.did] || e.did : e.dropped ? "dropped" : e.stage === "backlog" && e.waits_for === "developer" ? "not started" : WAITS[e.waits_for] || e.waits_for;
     head.append(el("span", "h-to", STAGE_NAME[e.stage] + ", " + to),
       el("span", "h-by", "by " + (e.cause === "developer" ? "you" : e.cause === "run" ? "its run" : e.cause === "host" ? "the Git host" : "the " + e.cause)),
-      el("span", "h-when", when(e.at)));
+      whenEl("h-when", e.at));
     li.append(head);
     // The developer's note is their words, as they wrote them. The store's
     // words on an approval's later cards are a reason.
@@ -3485,7 +3577,7 @@ function renderMerging(m) {
   text.append(el("b", null, "Automatic merging is off."), document.createTextNode(" "),
     el("span", "sec", sentence(m.reason) + " A review that passes waits for you." +
       (m.failed ? " If main is still at " + m.failed.slice(0, 12) + ", this tries that update again." : "")));
-  const b = el("button", "small-btn main", "Turn automatic merging on");
+  const b = el("button", "small-btn", "Turn automatic merging on");
   b.type = "button";
   b.addEventListener("click", () => turnMergingOn(box, b));
   box.append(icon("merge"), text, b);
@@ -3565,6 +3657,8 @@ async function poll() {
 
 buildColumns();
 $("new").append(icon("plus"));
+$("p-h-card").prepend(icon("spec"));
+$("p-h-history").prepend(icon("history"));
 $("offline").prepend(icon("warning"));
 $("stale").prepend(icon("reload"));
 $("reload").addEventListener("click", () => location.reload());
