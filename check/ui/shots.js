@@ -16,7 +16,11 @@
 // its panel hidden, or when the strip's fades (more-l, more-r) do not match
 // its scroll, and a tab whose width changes on the click breaks rule 7. With
 // two tabs or more ArrowRight on a focused Overview must select and focus the
-// next tab; Home and a click on Overview go back. Then it clicks the
+// next tab; Home and a click on Overview go back. On the Documents tab,
+// after its shot, it clicks each kind of the Documents' control (.docs-nav)
+// and measures the page after each, with no screenshot: it fails when the
+// clicked kind is not the one selected or its panel not the one shown, and a
+// kind whose width changes on the click breaks rule 7. Then it clicks the
 // inspector's first move that opens a sheet and writes <…>-card-sheet.png, presses Escape,
 // clicks the move that opens an alert (Drop) and writes <…>-card-alert.png,
 // clicks the alert's Cancel, and presses Escape again. The card fails when
@@ -170,7 +174,7 @@ function stripState(page) {
       tabs: tabs.map((t) => t.dataset.tab),
       widths: tabs.map((t) => t.getBoundingClientRect().width),
       selected: tabs.filter((t) => t.getAttribute("aria-selected") === "true").map((t) => t.dataset.tab),
-      panels: [...document.querySelectorAll('#inspector [role="tabpanel"]')].filter((p) => !p.hidden).map((p) => p.id),
+      panels: [...document.querySelectorAll('#inspector .cv-panel[role="tabpanel"]')].filter((p) => !p.hidden).map((p) => p.id),
       moreL: shown && strip.classList.contains("more-l"),
       moreR: shown && strip.classList.contains("more-r"),
       wantL: shown && strip.scrollLeft > 1,
@@ -212,6 +216,7 @@ async function tabShots(page, dir, base, label, want, say) {
     shots++;
     console.log("shot " + base + "-card-" + tab + ".png");
     await measured(page, tabLabel);
+    if (tab === "documents") await kindClicks(page, tabLabel, say);
   }
   if (want.length >= 2) {
     const first = '#inspector .cv-tabs [data-tab="' + want[0] + '"]';
@@ -226,6 +231,50 @@ async function tabShots(page, dir, base, label, want, say) {
     await frames(page, label + ": back on " + want[0]);
   }
   return shots;
+}
+
+// kindState is the Documents' control: its kinds with their widths, which
+// is selected, and the kinds' panels shown.
+function kindState(page) {
+  return page.evaluate(() => {
+    const nav = document.querySelector("#inspector .docs-nav");
+    const shown = !!nav && !nav.hidden && nav.getClientRects().length > 0;
+    const kinds = shown ? [...nav.querySelectorAll('[role="tab"]')] : [];
+    return {
+      kinds: kinds.map((k) => k.dataset.kind),
+      controls: kinds.map((k) => k.getAttribute("aria-controls")),
+      widths: kinds.map((k) => k.getBoundingClientRect().width),
+      selected: kinds.filter((k) => k.getAttribute("aria-selected") === "true").map((k) => k.dataset.kind),
+      panels: [...document.querySelectorAll('#p-docs [role="tabpanel"]')].filter((p) => !p.hidden).map((p) => p.id),
+    };
+  });
+}
+
+// kindClicks clicks each kind of the Documents' control in turn and measures
+// the page after each, then clicks the kind that was selected before; with
+// the control hidden it does nothing.
+async function kindClicks(page, label, say) {
+  let st = await kindState(page);
+  const first = st.selected[0];
+  for (const [i, kind] of st.kinds.entries()) {
+    const kindLabel = label + " kind " + kind;
+    const before = st.widths;
+    await within(page.click('#inspector .docs-nav [data-kind="' + kind + '"]', { timeout: WAIT }), kindLabel + ": the click on the kind");
+    await frames(page, kindLabel + ": the kind drawn");
+    st = await kindState(page);
+    if (st.selected.length !== 1 || st.selected[0] !== kind) say(kind + ": the selected kind is " + (st.selected.join(",") || "none"));
+    if (st.panels.length !== 1 || st.panels[0] !== st.controls[i]) say(kind + ": the kinds' panels shown are " + (st.panels.join(",") || "none"));
+    st.widths.forEach((w, j) => {
+      if (Math.abs(w - before[j]) > 0.5) {
+        breaks.push({ rule: 7, element: 'button[role="tab"] "' + st.kinds[j] + '"', what: "changes the width of an item on selection", detail: before[j].toFixed(1) + " px before, " + w.toFixed(1) + " px after", place: kindLabel });
+      }
+    });
+    await measured(page, kindLabel);
+  }
+  if (first && st.kinds.length) {
+    await within(page.click('#inspector .docs-nav [data-kind="' + first + '"]', { timeout: WAIT }), label + ": the click back on " + first);
+    await frames(page, label + ": back on " + first);
+  }
 }
 
 // dialogState is what is open: the sheets and alerts, the filled accent
