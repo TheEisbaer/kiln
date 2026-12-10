@@ -82,7 +82,7 @@ func TestFixesPage(t *testing.T) {
 	f := newFixture(t)
 	page := f.do(t, "GET", "/", "").Body.String()
 	for _, want := range []string{
-		`id="d-fixes"`, `body.fixes = fixes`, `"Fixes card "`, `"Fixed by card`, `a.href = "#card-" + id`,
+		`id="d-fixes"`, `body.fixes = fixes`, `factRow("Fixes", [cardLink(c.fixes)])`, `factRow("Fixed by", linkList("", c.fixed_by))`, `a.href = "#card-" + id`,
 		`Name the merged card it fixes by its number, such as 7.`,
 		`A merged card needed a follow-up fix when a later card that you did not drop names it as the card it fixes; a fix you did not name is not counted.`,
 	} {

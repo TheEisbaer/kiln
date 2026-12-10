@@ -1,7 +1,7 @@
 // Takes the page's screenshots for go run ./check ui (check/ui.go), which
 // serves the fixtures and runs it in the toolchain image:
 //
-//   node check/ui/shots.js <dir> [--on=<n>,<n>,…] <fixture>=<url>[=<card>]…
+//   node check/ui/shots.js <dir> [--on=<n>,<n>,…] <fixture>=<url>[=<card>=<tab>,<tab>…]…
 //
 // For each engine, fixture, scheme and width it opens the page in a new
 // context and writes <fixture>-<engine>-<scheme>-<width>.png, the whole page
@@ -9,8 +9,15 @@
 // so that the whole Inbox is in it; then it clicks the sidebar's item Board and
 // writes <…>-board.png, the whole page with the board; and only then, for a
 // fixture with a card, <…>-card.png, the window with the card's inspector
-// open beside the board or over it. Then it clicks the inspector's first
-// move that opens a sheet and writes <…>-card-sheet.png, presses Escape,
+// open beside the board or over it. Then, for each of the card's tabs that
+// check/ui.go names (overview, comments, documents, change, runs), it clicks
+// the tab in the inspector's strip and writes <…>-card-<tab>.png, the window;
+// it fails when the strip shows other tabs, when the tab is not selected or
+// its panel hidden, or when the strip's fades (more-l, more-r) do not match
+// its scroll, and a tab whose width changes on the click breaks rule 7. With
+// two tabs or more ArrowRight on a focused Overview must select and focus the
+// next tab; Home and a click on Overview go back. Then it clicks the
+// inspector's first move that opens a sheet and writes <…>-card-sheet.png, presses Escape,
 // clicks the move that opens an alert (Drop) and writes <…>-card-alert.png,
 // clicks the alert's Cancel, and presses Escape again. The card fails when
 // the inspector overlaps the content at 1440, or does not at a narrower
@@ -88,7 +95,7 @@ function rulesOn(text, from) {
 }
 
 function usage() {
-  console.error("usage: node check/ui/shots.js <dir> [--on=<n>,<n>,…] <fixture>=<url>[=<card>]…");
+  console.error("usage: node check/ui/shots.js <dir> [--on=<n>,<n>,…] <fixture>=<url>[=<card>=<tab>,<tab>…]…");
   process.exit(2);
 }
 
@@ -148,6 +155,77 @@ async function cardChecks(page, width, say) {
   if (width >= 1100 && r.over) say("the inspector lies over the content at " + width);
   if (width < 1100 && !r.over) say("the inspector pushes the content aside at " + width);
   if (r.primary > 1) say("the card has more than one accent button: " + r.primary);
+}
+
+// stripState is the inspector's tab strip: whether it is shown, its tabs
+// with their widths and which is selected, its panels, its fades and the
+// fades its scroll asks for, and the tab with focus.
+function stripState(page) {
+  return page.evaluate(() => {
+    const strip = document.querySelector("#inspector .cv-tabs");
+    const shown = !!strip && !strip.hidden && strip.getClientRects().length > 0;
+    const tabs = shown ? [...strip.querySelectorAll('[role="tab"]')] : [];
+    return {
+      shown,
+      tabs: tabs.map((t) => t.dataset.tab),
+      widths: tabs.map((t) => t.getBoundingClientRect().width),
+      selected: tabs.filter((t) => t.getAttribute("aria-selected") === "true").map((t) => t.dataset.tab),
+      panels: [...document.querySelectorAll('#inspector [role="tabpanel"]')].filter((p) => !p.hidden).map((p) => p.id),
+      moreL: shown && strip.classList.contains("more-l"),
+      moreR: shown && strip.classList.contains("more-r"),
+      wantL: shown && strip.scrollLeft > 1,
+      wantR: shown && strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1,
+      focus: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.tab || "" : "",
+    };
+  });
+}
+
+// tabShots clicks each of the card's tabs and writes <base>-card-<tab>.png,
+// measuring each, then tries the arrow key; with the strip hidden, Overview
+// alone is shot as it is.
+async function tabShots(page, dir, base, label, want, say) {
+  let st = await stripState(page);
+  const got = st.shown ? st.tabs : ["overview"];
+  if (got.join(",") !== want.join(",")) {
+    say("the card's tabs are " + got.join(",") + ", want " + want.join(","));
+    return 0;
+  }
+  let shots = 0;
+  for (const tab of want) {
+    const tabLabel = label + " tab " + tab;
+    const before = st.widths;
+    if (st.shown) await within(page.click('#inspector .cv-tabs [data-tab="' + tab + '"]', { timeout: WAIT }), tabLabel + ": the click on the tab");
+    await frames(page, tabLabel + ": the tab drawn");
+    if (await offline(page)) say("the page shows itself offline: drawing the card failed");
+    st = await stripState(page);
+    if (st.shown && (st.selected.length !== 1 || st.selected[0] !== tab)) say(tab + ": the selected tab is " + (st.selected.join(",") || "none"));
+    if (st.panels.length !== 1 || st.panels[0] !== "p-panel-" + tab) say(tab + ": the panels shown are " + (st.panels.join(",") || "none"));
+    st.widths.forEach((w, i) => {
+      if (Math.abs(w - before[i]) > 0.5) {
+        breaks.push({ rule: 7, element: 'button[role="tab"] "' + st.tabs[i] + '"', what: "changes the width of a tab on selection", detail: before[i].toFixed(1) + " px before, " + w.toFixed(1) + " px after", place: tabLabel });
+      }
+    });
+    if (st.moreL !== st.wantL || st.moreR !== st.wantR) {
+      say(tab + ": the strip's fades are " + (st.moreL ? "more-l" : "-") + " " + (st.moreR ? "more-r" : "-") + ", its scroll asks for " + (st.wantL ? "more-l" : "-") + " " + (st.wantR ? "more-r" : "-"));
+    }
+    await page.screenshot({ path: path.join(dir, base + "-card-" + tab + ".png"), timeout: WAIT });
+    shots++;
+    console.log("shot " + base + "-card-" + tab + ".png");
+    await measured(page, tabLabel);
+  }
+  if (want.length >= 2) {
+    const first = '#inspector .cv-tabs [data-tab="' + want[0] + '"]';
+    await within(page.click(first, { timeout: WAIT }), label + ": the click on " + want[0]);
+    await page.focus(first);
+    await page.keyboard.press("ArrowRight");
+    await frames(page, label + ": ArrowRight on the tabs");
+    st = await stripState(page);
+    if (st.selected[0] !== want[1] || st.focus !== want[1]) say("ArrowRight on " + want[0] + " selects " + (st.selected.join(",") || "none") + " and focuses " + (st.focus || "nothing") + ", want " + want[1]);
+    await page.keyboard.press("Home");
+    await within(page.click(first, { timeout: WAIT }), label + ": the click on " + want[0]);
+    await frames(page, label + ": back on " + want[0]);
+  }
+  return shots;
 }
 
 // dialogState is what is open: the sheets and alerts, the filled accent
@@ -407,9 +485,9 @@ async function main() {
   if (!dir || !rest.length) usage();
   on = flag ? rulesOn(JSON.stringify(flag.slice(5).split(",").filter((x) => x !== "").map(Number)), "--on") : rulesOn(fs.readFileSync(path.join(__dirname, "on.json"), "utf8"), "check/ui/on.json");
   const fixtures = rest.map((arg) => {
-    const [name, url, card] = arg.split("=");
-    if (!name || !url) usage();
-    return { name, url, card: card || "" };
+    const [name, url, card, tabs] = arg.split("=");
+    if (!name || !url || (card && !tabs)) usage();
+    return { name, url, card: card || "", tabs: tabs ? tabs.split(",") : [] };
   });
   // The page's clock stands at the board's now, so that its times are the
   // same on every run.
@@ -488,6 +566,7 @@ async function main() {
                 console.log("shot " + base + "-card.png");
                 await measured(page, label);
                 await cardChecks(page, width, say);
+                shots += await tabShots(page, dir, base, label, f.tabs, say);
 
                 // The first move that opens a sheet, closed by Escape: the
                 // sheet closes alone, and the inspector stays.

@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/TheEisbaer/kiln/internal/store"
 	"github.com/TheEisbaer/kiln/internal/web"
 )
 
@@ -23,8 +24,8 @@ import (
 const uiStep = "the page in Chromium and WebKit with the fixtures"
 
 // The screenshots: every fixture of internal/web/testdata/ui, in each engine,
-// scheme and width, and for each fixture that has a card its inspector, a
-// sheet and an alert.
+// scheme and width, and for each fixture that has a card its inspector, each
+// of its tabs, a sheet and an alert.
 var (
 	uiFixtureNames = []string{"normal", "worst", "empty"}
 	uiEngines      = []string{"chromium", "webkit"}
@@ -36,11 +37,12 @@ var (
 const uiTimeout = 5 * time.Minute
 
 // uiFixture is a fixture as the fixture server serves it: its board answer,
-// and its card answers by ID.
+// and its card answers by ID; tabs are the inspector's tabs of its card.
 type uiFixture struct {
 	name  string
 	board []byte
 	cards map[string][]byte
+	tabs  []string
 }
 
 // card is the ID of the fixture's card, "" for none.
@@ -75,7 +77,50 @@ func readUIFixture(dir, name string) (uiFixture, error) {
 	if len(f.cards) > 1 {
 		return f, fmt.Errorf("fixture %s: %d card answers, at most one is shot", name, len(f.cards))
 	}
+	if id := f.card(); id != "" {
+		if f.tabs, err = uiTabs(f.cards[id]); err != nil {
+			return f, fmt.Errorf("fixture %s: card %s: %w", name, id, err)
+		}
+	}
 	return f, nil
+}
+
+// uiTabs are the inspector's tabs of a card answer, by the page's rule
+// (tabsOf in index.html): Overview always; Comments when an entry of the
+// history keeps a reviewer's comments, its reason store.ReviewReason or
+// store.LaterFeedbackReason followed by an empty line and a fence; Documents
+// with a document; Change with a change; Runs with a run, or one in flight.
+func uiTabs(card []byte) ([]string, error) {
+	var c struct {
+		History []struct {
+			Reason string `json:"reason"`
+		} `json:"history"`
+		Documents []json.RawMessage `json:"documents"`
+		Change    json.RawMessage   `json:"change"`
+		Runs      []json.RawMessage `json:"runs"`
+		Run       json.RawMessage   `json:"run"`
+	}
+	if err := json.Unmarshal(card, &c); err != nil {
+		return nil, err
+	}
+	given := func(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "null" }
+	tabs := []string{"overview"}
+	for _, e := range c.History {
+		if strings.HasPrefix(e.Reason, store.ReviewReason+"\n\n```") || strings.HasPrefix(e.Reason, store.LaterFeedbackReason+"\n\n```") {
+			tabs = append(tabs, "comments")
+			break
+		}
+	}
+	if len(c.Documents) > 0 {
+		tabs = append(tabs, "documents")
+	}
+	if given(c.Change) {
+		tabs = append(tabs, "change")
+	}
+	if len(c.Runs) > 0 || given(c.Run) {
+		tabs = append(tabs, "runs")
+	}
+	return tabs, nil
 }
 
 // uiDigits says whether s is one or more decimal digits.
@@ -137,7 +182,10 @@ func uiServer(page []byte, policy string, f uiFixture) http.Handler {
 	})
 }
 
-// uiShotNames are the files the screenshot script writes for the fixtures.
+// uiShotNames are the files the screenshot script writes for the fixtures:
+// per engine, scheme and width the Inbox and the board, and for a fixture
+// with a card its inspector, each of its tabs (<…>-card-<tab>.png), a sheet
+// and an alert.
 func uiShotNames(fixtures []uiFixture) []string {
 	var names []string
 	for _, f := range fixtures {
@@ -147,7 +195,11 @@ func uiShotNames(fixtures []uiFixture) []string {
 					base := f.name + "-" + e + "-" + s + "-" + w
 					names = append(names, base+".png", base+"-board.png")
 					if f.card() != "" {
-						names = append(names, base+"-card.png", base+"-card-sheet.png", base+"-card-alert.png")
+						names = append(names, base+"-card.png")
+						for _, tab := range f.tabs {
+							names = append(names, base+"-card-"+tab+".png")
+						}
+						names = append(names, base+"-card-sheet.png", base+"-card-alert.png")
 					}
 				}
 			}
@@ -182,7 +234,8 @@ func (t *tail) String() string {
 
 // uiShots takes the page's screenshots into dir, from the repo at root: it
 // serves each fixture on a loopback port of its own and runs
-// check/ui/shots.js with node, in a process group of its own that is killed
+// check/ui/shots.js with node, giving it each fixture's card and that card's
+// tabs (uiTabs), in a process group of its own that is killed
 // when the script ends or after uiTimeout. Before, it removes from dir the
 // files it is about to write, and nothing else; after, it fails on any of
 // them missing.
@@ -243,7 +296,7 @@ func uiRun(pageFile, fixturesDir string, fixtureNames []string, on []int, script
 		defer srv.Close()
 		arg := f.name + "=http://" + l.Addr().String()
 		if id := f.card(); id != "" {
-			arg += "=" + id
+			arg += "=" + id + "=" + strings.Join(f.tabs, ",")
 		}
 		args = append(args, arg)
 	}

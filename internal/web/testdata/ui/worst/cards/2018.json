@@ -5,7 +5,7 @@
 "headline":"Make the inspector hold a branch name, a copy's path, a diff line and a pull request's…",
 "stage":"review",
 "waits_for":"host",
-"reason":"published as https://dev.azure.com/an-organisation-with-a-long-name/an-extremely-long-repository-name-for-the-worst-case-of-the-board/_git/an-extremely-long-repository-name-for-the-worst-case-of-the-board/pullrequest/104730",
+"reason":"",
 "dropped":false,
 "merged":false,
 "run":null,
@@ -13,9 +13,9 @@
 "cost":{"total":{"usd":48.8,"runs":5,"unknown":0},"spec":{"usd":6.12,"runs":1,"unknown":0},"implement":{"usd":33.34,"runs":2,"unknown":0},"review":{"usd":9.34,"runs":2,"unknown":0},"text":"$48.80","label":"Claude Code's estimate: $48.80 (spec $6.12, implement $33.34, review $9.34)"},
 "predecessors":[],
 "queued_for":[],
-"interventions":1,
+"interventions":2,
 "fixes":2020,
-"work_item":104731,"since":"2026-11-21T10:05:00Z",
+"work_item":104731,"since":"2026-11-24T16:30:00Z",
 "text":"Make the inspector hold a branch name, a copy's path, a diff line and a pull request's address that are each far longer than its pane is wide, without scrolling sideways\n\nA long name must wrap, never scroll the pane sideways.\n\n日本語: ブランチ名が長いときは折り返す。\nעברית: שם הענף ארוך מאוד.\nEmoji: 🌿🧪📦",
 "moves":[
 {"action":"done","note":"none"},
@@ -34,7 +34,9 @@
 {"number":8,"at":"2026-11-21T09:20:19Z","cause":"run","stage":"review","waits_for":"run","run":"developers-macbook-pro-m5-max-studio-instance-2018-4","reason":"exit 0, result success, 77 turns, $11.9000, saved 1f2e3d4c5b6a7980a1b2c3d4e5f60718293a4b5c","note":"","dropped":false,"proposal":0,"did":""},
 {"number":9,"at":"2026-11-21T09:51:02Z","cause":"run","stage":"review","waits_for":"approval","run":"developers-macbook-pro-m5-max-studio-instance-2018-5","reason":"exit 0, result success, 40 turns, $4.3300, not saved","note":"","dropped":false,"proposal":0,"did":""},
 {"number":10,"at":"2026-11-21T10:05:00Z","cause":"developer","stage":"review","waits_for":"host","run":"","reason":"","note":"","dropped":false,"proposal":0,"did":""},
-{"number":11,"at":"2026-11-21T10:05:41Z","cause":"rule","stage":"review","waits_for":"host","run":"","reason":"published as https://dev.azure.com/an-organisation-with-a-long-name/an-extremely-long-repository-name-for-the-worst-case-of-the-board/_git/an-extremely-long-repository-name-for-the-worst-case-of-the-board/pullrequest/104730","note":"","dropped":false,"proposal":0,"did":""}
+{"number":11,"at":"2026-11-21T10:05:41Z","cause":"rule","stage":"review","waits_for":"host","run":"","reason":"published as https://dev.azure.com/an-organisation-with-a-long-name/an-extremely-long-repository-name-for-the-worst-case-of-the-board/_git/an-extremely-long-repository-name-for-the-worst-case-of-the-board/pullrequest/104730","note":"","dropped":false,"proposal":0,"did":""},
+{"number":12,"at":"2026-11-24T14:02:10Z","cause":"host","stage":"review","waits_for":"developer","run":"","reason":"a reviewer commented on its pull request\n\n```text\n=== The First Reviewer, internal/web/index.html:2840, 2026-11-24T13:41:07.513Z\nReply-To: 4711/1\nThe branch name is cut here, but I cannot see the whole of it on hover in Safari.\n=== Another Reviewer With A Long Display Name, check/ui/shots.js:512, 2026-11-24T13:52:40.020Z\nReply-To: 4712/3\nThis file is not in the change, but the run's log names it:\ninternal/web/testdata/ui/worst/a-directory-named-far-longer-than-any-pane-is-wide-a-directory-named-far-longer-than-any-pane-is-wide-a-directory-named-far-longer-than-any-pane-is-wide-a-directory-named-far-longer-than-any-pane-is-wide-a-directory-named-far-longer-than-any-pane-is-wide-a-director.txt\n=== A Third Reviewer, 2026-11-24T13:58:12.004Z\nReply-To: 4713/1\nPlease also name the commit in the pull request's text.\n```","note":"","dropped":false,"proposal":0,"did":""},
+{"number":13,"at":"2026-11-24T16:30:00Z","cause":"developer","stage":"review","waits_for":"host","run":"","reason":"","note":"","dropped":false,"proposal":0,"did":""}
 ],
 "runs":[
 {"id":"developers-macbook-pro-m5-max-studio-instance-2018-1","commit":"4d5e6f7a8b9c","model":"claude-opus-5-5","effort":"high","ending":"finished","started":"2026-11-20T08:01:09Z","reached":[{"host":"api.anthropic.com","connections":1532,"not_counted":3,"sent":50331648,"received":3435973836,"marked":true},{"host":"proxy.golang.org","connections":1,"not_counted":0,"sent":812,"received":1048576,"marked":false}]},
