@@ -169,6 +169,31 @@ async function cardChecks(page, width, say) {
   if (r.primary > 1) say("the card has more than one accent button: " + r.primary);
 }
 
+// lookChecks says what the card's page breaks of the look that only a browser
+// shows: the interventions row is shown, with its number, even at 0; a time
+// of the last seven days is the weekday and hours:minutes, an older one the
+// date and hours:minutes, neither with seconds; a history entry's time has
+// the exact time as its title.
+async function lookChecks(page, say) {
+  const r = await page.evaluate(() => {
+    const row = document.getElementById("p-interventions-row");
+    const dd = document.getElementById("p-interventions");
+    const at = (ms) => when(new Date(Date.now() + ms).toISOString());
+    return {
+      row: !!row && !row.hidden,
+      n: dd ? dd.textContent : "",
+      hour: at(-3600 * 1000), six: at(-6 * 24 * 3600 * 1000), eight: at(-8 * 24 * 3600 * 1000),
+      titles: [...document.querySelectorAll("#p-history .h-when")].map((e) => e.title),
+    };
+  });
+  if (!r.row || !/^\d+$/.test(r.n.replace(/,/g, ""))) say("the interventions row is hidden or has no number: " + JSON.stringify(r.n));
+  for (const [what, got] of [["1 hour before", r.hour], ["6 days before", r.six]]) {
+    if (!/^\S+ \d\d:\d\d$/.test(got)) say("a time " + what + " reads " + JSON.stringify(got) + ", want the weekday and hours:minutes");
+  }
+  if (!/^\S+ \d{1,2}, \d\d:\d\d$/.test(r.eight)) say("a time 8 days before reads " + JSON.stringify(r.eight) + ", want the date and hours:minutes");
+  for (const t of r.titles) if (!/\d\d:\d\d:\d\d/.test(t)) say("a history time has the title " + JSON.stringify(t) + ", want the exact time with seconds");
+}
+
 // stripState is the inspector's tab strip: whether it is shown, its tabs
 // with their widths and which is selected, its panels, its fades and the
 // fades its scroll asks for, and the tab with focus.
@@ -688,6 +713,7 @@ async function main() {
                 console.log("shot " + base + "-card.png");
                 await measured(page, label);
                 await cardChecks(page, width, say);
+                await lookChecks(page, say);
                 shots += await tabShots(page, dir, base, label, f.tabs, say);
 
                 // The first move that opens a sheet, closed by Escape: the

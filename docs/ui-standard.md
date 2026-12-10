@@ -6,7 +6,7 @@ The direction: Kiln looks and feels as native to macOS 26 and 27 as a web page c
 
 ## Look
 
-1. **System font, system accent, Phosphor icons.** Text uses `system-ui`; no font file is shipped, as Apple's font licence forbids shipping San Francisco. The accent is `AccentColor`, the one set in System Settings; text on it is white, never `AccentColorText`, which Safari answers with black. Icons are Phosphor (MIT), regular weight, filled for a state that wants attention; SF Symbols are not used.
+1. **System font, system accent, Phosphor icons.** Text uses `system-ui`; no font file is shipped, as Apple's font licence forbids shipping San Francisco. The accent is `AccentColor`, the one set in System Settings; text on it is white, never `AccentColorText`, which Safari answers with black. Icons are Phosphor (MIT), regular weight, filled for a state that wants attention, and on a stage's chip; SF Symbols are not used.
 2. **Light and dark, contrast, transparency and motion follow macOS.** Kiln has no setting of its own for them. `color-scheme` matches the appearance, so the browser's own scrollbars and controls match too.
 3. **Glass only on the floating layer:** sidebar, toolbar, popovers, sheets and dialogs. Never on content. Sheets and dialogs stay at least 80% opaque, as they carry content.
 4. **One filled accent button per card, sheet or dialog,** for its main action. Other buttons are gray; in a list of rows the main action is gray with accent text. The Inbox's count is the only accent capsule; every other count is gray.
