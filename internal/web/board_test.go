@@ -18,6 +18,7 @@ func TestBoardPage(t *testing.T) {
 		`"Dropped"`, `"Merged"`, `"Done"`,
 		`el("button", "tile"`, `"aria-current"`, `.tile[aria-current="true"]`, `"No cards"`,
 		`"Work item #"`, `-webkit-line-clamp: 3`, `function markOpen()`,
+		`function doneOrder(a, b)`, `flex: 1 1 0; min-width: 280px; max-width: 400px`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %s", want)

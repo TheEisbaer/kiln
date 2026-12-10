@@ -226,9 +226,6 @@ func TestMeasuresProposals(t *testing.T) {
 	if m.Proposals != (proposalCountsJSON{Made: 3, Accepted: 1, Dismissed: 1}) {
 		t.Errorf("the counts are %+v", m.Proposals)
 	}
-	if !strings.HasSuffix(m.Text, " · proposals: 3 made, 1 accepted, 1 dismissed") {
-		t.Errorf("the text is %q", m.Text)
-	}
 	if body := f.do(t, "GET", "/api/board", "").Body.String(); !strings.Contains(body, `"proposals":{"made":3,"accepted":1,"dismissed":1}`) {
 		t.Errorf("the board's JSON: %s", body)
 	}
@@ -284,7 +281,7 @@ func TestProposalChecks(t *testing.T) {
 }
 
 // TestProposalsPage holds the page to the Inbox's group of proposals, apart
-// from the cards' groups, and to the Inbox before the board's measures.
+// from the cards' groups, and to the Inbox before the Board.
 func TestProposalsPage(t *testing.T) {
 	page := newFixture(t).do(t, "GET", "/", "").Body.String()
 	for _, want := range []string{
@@ -297,9 +294,9 @@ func TestProposalsPage(t *testing.T) {
 			t.Errorf("the page lacks %s", want)
 		}
 	}
-	inbox, list, measures := strings.Index(page, `id="inbox-screen"`), strings.Index(page, `id="inbox-list"`), strings.Index(page, `id="measures"`)
-	if !(inbox < list && list < measures) {
-		t.Errorf("the Inbox's list is at %d, not between the Inbox at %d and the board's measures at %d", list, inbox, measures)
+	inbox, list, board := strings.Index(page, `id="inbox-screen"`), strings.Index(page, `id="inbox-list"`), strings.Index(page, `id="board-screen"`)
+	if !(inbox < list && list < board) {
+		t.Errorf("the Inbox's list is at %d, not between the Inbox at %d and the Board at %d", list, inbox, board)
 	}
 }
 

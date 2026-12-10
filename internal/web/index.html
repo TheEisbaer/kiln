@@ -307,9 +307,6 @@ button:disabled { opacity: .55; cursor: default; }
 .banners .sec, .inbox .sec { color: var(--label-2); }
 #merging .err { flex: 1 0 100%; color: var(--amber-ink); }
 
-/* The board's measures */
-#measures { padding: 4px 28px 0; color: var(--muted); font-size: 12px; }
-
 /* A small button in a row or a banner: gray, its main action with accent
    text (rule 4), a drop with red text. */
 .small-btn {
@@ -375,22 +372,21 @@ button:disabled { opacity: .55; cursor: default; }
 .inbox .measures > span { white-space: nowrap; }
 .inbox .measures b { color: var(--label); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* The board. On its screen the content is a flex column: the banners and the
-   measures keep their height, and the board takes the rest, so that only the
+/* The board. On its screen the content is a flex column: the banners keep
+   their height, and the board takes the rest, so that only the
    board scrolls sideways and only a column's body scrolls down (rule 18).
    The content still scrolls in a window too short for the banners and 320 px
    (rule 11). The board's right padding is the margin after its last column. */
 .content:not(.inbox-wrap) { display: flex; flex-direction: column; }
 .content:not(.inbox-wrap) > .banners { flex: none; }
 #board-screen { flex: 1 1 0; min-height: 320px; display: flex; flex-direction: column; }
-#board-screen > #measures { flex: none; }
 .board {
   flex: 1 1 0; min-height: 0;
   display: flex; gap: 14px; align-items: stretch;
   overflow-x: auto; overflow-y: hidden;
   padding: 14px 28px 24px;
 }
-.col { flex: none; width: 280px; display: flex; flex-direction: column; min-height: 0; }
+.col { flex: 1 1 0; min-width: 280px; max-width: 400px; display: flex; flex-direction: column; min-height: 0; }
 .col-head { flex: none; display: flex; align-items: center; gap: 7px; padding: 0 6px 9px; font-weight: 600; }
 .col-head .n { color: var(--label-2); font-weight: 400; font-variant-numeric: tabular-nums; }
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
@@ -774,7 +770,6 @@ dialog.sheet.alert { width: 300px; text-align: center; border-radius: 26px; }
 
 @media (max-width: 900px) {
   .banners { padding: 14px 16px 0; }
-  #measures { padding: 4px 16px 0; }
   .board { padding: 14px 16px 24px; }
 }
 
@@ -838,7 +833,6 @@ dialog.sheet::backdrop { transition: opacity .2s ease; }
 </div>
 </section>
 <section id="board-screen" class="screen" aria-label="Board" hidden>
-<section id="measures" class="measures" aria-label="Measures" title="Over the whole history. An intervention is a move of yours on a card other than writing it, starting it and the first approval of its spec; sending a spec back belongs to that approval. Not counted yet: your approvals of protected paths on the Git host, which the core does not see, and turning automatic merging on, which belongs to no card. A merged card needed a follow-up fix when a later card that you did not drop names it as the card it fixes; a fix you did not name is not counted. Proposals: made by reviews, accepted as cards, dismissed by you."></section>
 <div id="board" class="board"></div>
 </section>
 </main>
@@ -1313,13 +1307,6 @@ function interventionsText(n) {
   return n === 1 ? "1 intervention" : num(n) + " interventions";
 }
 
-let measuresText = null;
-function renderMeasures(m) {
-  if (m.text === measuresText) return;
-  measuresText = m.text;
-  $("measures").textContent = m.text;
-}
-
 // The view: the screen shown, the repo the board is filtered to, and the
 // search. The screen and the repo are kept in sessionStorage, so that the
 // reload for a new build keeps them; a value that does not parse, or a repo
@@ -1612,6 +1599,17 @@ function renderBoard(b) {
   drawBoard(b);
 }
 
+// doneOrder orders two cards of Done: the newest since first, a card with no
+// since (or one that does not parse) after those with one, a tie by the
+// higher ID first.
+function doneOrder(a, b) {
+  const ta = Date.parse(a.since), tb = Date.parse(b.since);
+  const ha = !Number.isNaN(ta), hb = !Number.isNaN(tb);
+  if (ha !== hb) return ha ? -1 : 1;
+  if (ha && ta !== tb) return tb - ta;
+  return b.id - a.id;
+}
+
 // drawBoard draws the board's answer for the view.
 function drawBoard(b) {
   const repos = b.repos || [];
@@ -1642,12 +1640,13 @@ function drawBoard(b) {
     }
     // A tile the view does not show keeps its place in tiles, so that it is
     // the same element when it shows again.
-    if (onBoard(c)) (per[c.stage] || per.backlog).push(t.el);
+    if (onBoard(c)) (per[c.stage] || per.backlog).push({ c, el: t.el });
   }
+  per.done.sort((x, y) => doneOrder(x.c, y.c));
   for (const [id, t] of tiles) if (!ids.has(id)) { t.el.remove(); tiles.delete(id); }
   for (const [stage] of STAGES) {
     const { body, count, empty } = columns[stage];
-    const want = per[stage];
+    const want = per[stage].map((x) => x.el);
     // Only moves what is out of place; "No cards" stands alone in a column
     // with none.
     want.forEach((e, i) => { if (body.children[i] !== e) body.insertBefore(e, body.children[i] || null); });
@@ -1656,7 +1655,6 @@ function drawBoard(b) {
     count.textContent = num(want.length);
   }
   renderInbox(b);
-  renderMeasures(b.measures);
   renderSidebar(b);
   renderToolbar(b);
   tickClocks();
@@ -1841,14 +1839,23 @@ function groupOf(list, name, note, rows, after) {
   list.append(head, g);
 }
 
+// MEASURES_TITLE explains the measures, on the Inbox's foot.
+const MEASURES_TITLE = "Over the whole history. An intervention is a move of yours on a card other than writing it, starting it and the first approval of its spec; sending a spec back belongs to that approval. Not counted yet: your approvals of protected paths on the Git host, which the core does not see, and turning automatic merging on, which belongs to no card. A merged card needed a follow-up fix when a later card that you did not drop names it as the card it fixes; a fix you did not name is not counted. Proposals: made by reviews, accepted as cards, dismissed by you.";
+
 // measuresOf are the measures under the groups, the board's figures.
 function measuresOf(m) {
-  const box = el("div", "measures");
-  box.title = $("measures").title;
+  const box = el("section", "measures");
+  box.setAttribute("aria-label", "Measures");
+  box.title = MEASURES_TITLE;
   const part = (n, words) => { const s = el("span"); s.append(el("b", null, n), document.createTextNode(" " + words)); return s; };
   box.append(part(num(m.merged), "merged"),
     part(m.per_merged === null || m.per_merged === undefined ? "–" : m.per_merged.toFixed(2), "interventions per merged card"),
+    part(num(m.needed_fix) + " of " + num(m.merged), "needed a follow-up fix"),
     part(num(m.dropped), "dropped"));
+  const p = m.proposals, last = el("span");
+  last.append(el("b", null, num(p.made)), document.createTextNode(" proposals made, "), el("b", null, num(p.accepted)),
+    document.createTextNode(" accepted, "), el("b", null, num(p.dismissed)), document.createTextNode(" dismissed"));
+  box.append(last);
   return box;
 }
 
@@ -1869,7 +1876,7 @@ function renderInbox(b) {
   const hidAll = !!q && !rows && inboxCount(b) > 0;
   const card = (c) => [c.id, c.title, c.repo, c.since, c.stage, c.waits_for, c.reason];
   const key = JSON.stringify([p.approve.map(card), p.needs.map(card), p.confirm.map(card), p.proposals, hidAll,
-    [...proposalOpen], [...proposalErr], b.measures, $("measures").title]);
+    [...proposalOpen], [...proposalErr], b.measures, MEASURES_TITLE]);
   if (key === inboxKey) return;
   inboxKey = key;
   const list = $("inbox-list");

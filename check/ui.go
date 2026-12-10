@@ -185,12 +185,14 @@ func uiServer(page []byte, policy string, f uiFixture) http.Handler {
 // uiShotNames are the files the screenshot script writes for the fixtures:
 // per engine, scheme and width the Inbox and the board, and for a fixture
 // with a card its inspector, each of its tabs (<…>-card-<tab>.png), a sheet
-// and an alert.
+// and an alert; and, per fixture, engine and scheme, the board at 2,000
+// pixels (<…>-2000-board.png), taken in the context of 1440.
 func uiShotNames(fixtures []uiFixture) []string {
 	var names []string
 	for _, f := range fixtures {
 		for _, e := range uiEngines {
 			for _, s := range uiSchemes {
+				names = append(names, f.name+"-"+e+"-"+s+"-2000-board.png")
 				for _, w := range uiWidths {
 					base := f.name + "-" + e + "-" + s + "-" + w
 					names = append(names, base+".png", base+"-board.png")
