@@ -114,6 +114,7 @@ A line says what was settled and ends with the date in brackets, for example (20
 - `check/ui/on.json` lists the measured rules of `docs/ui-standard.md` that the page keeps; on 2026-12-08 these are 7, 8, 10, 13 and 16. A card that makes another measured rule true turns it on there, in its own pull request. The rules the page breaks are listed in `docs/open-points.md` under "The UI check" (2026-12-08).
 - `check/ui/on.json` turns on rule 11 as well: 7, 8, 10, 11, 13 and 16 (2026-12-08).
 - `check/ui/on.json` turns on rule 18 as well: 7, 8, 10, 11, 13, 16 and 18. A document's code block on the card's page wraps instead of scrolling sideways (2026-12-09).
+- `check/ui/on.json` turns on rule 15 as well, so all eight measured rules are on: 7, 8, 10, 11, 13, 15, 16 and 18. The separator measure skips `.doc`, `pre` and `code` and nothing else: every number the page itself writes carries its separators, and a fixture writes its own numbers that way too (2026-12-10).
 
 ## ADR 0016: Run failures are handled by a few fixed rules, not by a supervising agent
 
@@ -237,6 +238,9 @@ A line says what was settled and ends with the date in brackets, for example (20
 - Change shows, on one line that wraps, the pull request icon, "On the branch <branch>" and the total "+n −m in <k> files" ("1 file"), counted from the diff as each file's counts are; then "In <copy's path>", the warning line for workflow files with the files, the commits and each file. Branch, copy path, file paths and workflow files are cut with "…" and whole in their tooltip. A file's head has the spec icon, or for a workflow file the filled warning icon in orange; no new icon. The diff in `.file pre` is the only part of the tab that scrolls sideways. The "too large", "changes no file" and "cannot be read" notes are as before (2026-12-10).
 - Every link the page makes to the Git host or the web ends in ↗, joined to its last character so that it never wraps alone. Links to cards have none (2026-12-09).
 - A running card's clock on the card uses the standard's one form, as the tiles do (2026-12-09).
+- The core writes the counts of the measures' text with thousands separators ("1,048 merged"), as it writes costs ("$123,456.78"), through one helper in `web.go`. The page writes every other count through `num()`, a run's cost in its facts included ("$98,765.4300", the run's four decimals kept), and the size of a diff too large to show through `bytesText` (2026-12-10).
+- A document's table scrolls sideways inside the document, as GitHub's markdown does (`.doc .table`), and its cells wrap only between words, so no number and no word breaks. The command under a diff too large to show wraps instead of scrolling sideways (2026-12-10).
+- The worst fixture's card 2018 costs $123,456.78, and one of its runs reads 1,204 turns and $98,765.4300, so the inspector's shots show amounts over $100,000 (2026-12-10).
 
 ## ADR 0025: Kiln's settings for a repo live in the instance; the repo's own Claude Code configuration is picked up from the repo
 
@@ -635,6 +639,7 @@ A line says what was settled and ends with the date in brackets, for example (20
 - On the Documents tab, after its shot, the step clicks each kind of `.docs-nav` and measures the page after each, with no screenshot. It fails when the clicked kind is not the one selected, or its panel not the one shown, and reports a kind whose width changes on selection as a break of rule 7. The strip's check counts only the inspector's `.cv-panel` panels. The worst fixture's change has a workflow file (2026-12-10).
 - The measure of rule 16 passes over a "·" made by `::before` whose element starts within the left inset of its parent's `clip-path: inset(…)`: that strip is cut off, so the "·" is not shown. The Inbox's shot grows the window to the content's height, so that it shows the whole Inbox (2026-12-09).
 - The rule-18 measure also judges the board's end: a board that scrolls sideways leaves after its last column at least its left padding, or the check reports `ends without a margin after its last column`. The rule-8 measure of one line passes over a tile (`button.tile`); its "is cut" and rule 10 still judge it (2026-12-09).
+- Rule 18 of `docs/ui-standard.md` allows a document's table to scroll sideways as well, so the check's list of panes that may scroll sideways in `check/ui/shots.js` is the board, a diff, a document's table and a tab strip (`#board, .file pre, .doc .table, [role="tablist"]`) (2026-12-10).
 
 ## ADR 0047: One repo with one Go module, divided by Kiln's parts, with guardrail files in a few named places
 

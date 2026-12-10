@@ -92,3 +92,27 @@ func TestDollars(t *testing.T) {
 		}
 	}
 }
+
+func TestCostLabelSeparators(t *testing.T) {
+	c := store.CardCost{Total: store.Part{USD: 123456.78, Runs: 5}, Spec: store.Part{USD: 1234.56, Runs: 1}, Implement: store.Part{USD: 98765.43, Runs: 2}, Review: store.Part{USD: 23456.79, Runs: 2}}
+	want := "Claude Code's estimate: $123,456.78 (spec $1,234.56, implement $98,765.43, review $23,456.79)"
+	if got := costLabel(c); got != want {
+		t.Errorf("costLabel = %q, want %q", got, want)
+	}
+}
+
+func TestPageKeepsNumbersWhole(t *testing.T) {
+	f := newFixture(t)
+	page := f.do(t, "GET", "/", "").Body.String()
+	for _, want := range []string{
+		".doc .table { display: block; width: max-content; max-width: 100%; overflow-x: auto;", "overflow-wrap: normal;",
+		`"The diff is " + bytesText(ch.size)`, `num(b.runs)`, `num(r.in_progress)`, `cost.replace(/^\d+/, num)`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+	if strings.Contains(page, "function size(") {
+		t.Error("the page still has function size(")
+	}
+}

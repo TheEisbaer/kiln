@@ -558,7 +558,7 @@ pre.output.comment { max-height: none; overflow: visible; white-space: pre-wrap;
 .runs .reached .fact:not(:last-child)::after { content: "\00a0·"; color: var(--faint); }
 .inspector .section { margin-top: 0; }
 /* A document's table fits the pane: it takes its width, and its cells wrap */
-.inspector .doc table { width: 100%; font-size: var(--fs-12); }
+.inspector .doc table { font-size: var(--fs-12); }
 .inspector .doc th, .inspector .doc td { padding: 4px 6px; }
 /* A link that leaves Kiln ends in "↗", joined to its last character (rule 13) */
 .nowrap { white-space: nowrap; }
@@ -633,9 +633,11 @@ pre.output.comment { max-height: none; overflow: visible; white-space: pre-wrap;
 .doc a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; }
 .doc blockquote { margin: .8em 0; padding: 2px 14px; border-left: 3px solid var(--line); color: var(--muted); }
 .doc hr { border: 0; border-top: 1px solid var(--line); margin: 1.4em 0; }
-.doc .table { overflow-x: auto; margin: .8em 0; }
+/* A document's table scrolls sideways inside the document, as GitHub's does
+   (rule 18), and its cells wrap between words only, so no number or word breaks */
+.doc .table { display: block; width: max-content; max-width: 100%; overflow-x: auto; margin: .8em 0; }
 .doc table { border-collapse: collapse; font-size: 13px; min-width: 50%; }
-.doc th, .doc td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.doc th, .doc td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; overflow-wrap: normal; }
 .doc th { background: var(--bg-2); color: var(--text); font-weight: 600; }
 /* The change: the branch and the total on one line that wraps, the copy,
    the warning on workflow files, the commits, and a box per file. A name too
@@ -663,7 +665,7 @@ pre.output.comment { max-height: none; overflow: visible; white-space: pre-wrap;
 .commits li { display: flex; gap: 10px; align-items: baseline; padding: 2px 0; color: var(--text-2); }
 .commits .hash { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
 .change-note { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px 14px; font-size: 13px; color: var(--text-2); }
-.change-note pre { margin: 8px 0 0; padding: 8px 10px; background: var(--bg-2); border: 1px solid var(--line-soft); border-radius: 6px; overflow-x: auto; font: 12.5px/1.5 var(--mono); }
+.change-note pre { margin: 8px 0 0; padding: 8px 10px; background: var(--bg-2); border: 1px solid var(--line-soft); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 var(--mono); }
 .diff { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .file { border-radius: var(--radius-group); overflow: hidden; box-shadow: inset 0 0 0 .5px var(--separator); background: var(--content-2); }
 .fhead { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: var(--fs-12); border-bottom: .5px solid var(--separator); }
@@ -1201,7 +1203,7 @@ function reasonParts(reason) {
   const facts = [];
   const failed = exit !== "0" || !!oom || subtype !== "success";
   if (failed) facts.push(["failed", "failed: exit " + exit + (oom || "") + ", " + (subtype ? "result " + subtype : "no result")]);
-  if (turns !== undefined) facts.push(["", turns === "1" ? "1 turn" : num(turns) + " turns"], ["", "$" + cost]);
+  if (turns !== undefined) facts.push(["", turns === "1" ? "1 turn" : num(turns) + " turns"], ["", "$" + cost.replace(/^\d+/, num)]);
   if (saved) facts.push(["mono", saved.slice(0, 7), "the commit it saved"]);
   return { sentence: sentence(reason.slice(0, m.index)), facts, failed };
 }
@@ -1458,7 +1460,7 @@ function renderSidebar(b) {
   const meta = "instance " + b.instance + " · " + "spec on " + m.spec +
     " · implement on the model its spec names, else " + m.implement + ", and on " + m.sent_back + " after a send-back" +
     " · review on " + m.review +
-    " · " + (b.runs === 1 ? "one run at a time" : "up to " + b.runs + " runs at once");
+    " · " + (b.runs === 1 ? "one run at a time" : "up to " + num(b.runs) + " runs at once");
   sidebarPart("meta", [b.instance, meta], () => {
     $("meta").textContent = "Instance " + b.instance;
     $("meta").title = meta;
@@ -1594,7 +1596,7 @@ function renderRepoField(repos) {
   const sel = $("d-repo");
   $("d-repo-row").hidden = repos.length < 2;
   const names = repos.length < 2 ? "" : JSON.stringify(repos.map((r) => r.name));
-  const text = (r) => r.name + " · " + r.in_progress + " of " + r.limit + " in progress";
+  const text = (r) => r.name + " · " + num(r.in_progress) + " of " + num(r.limit) + " in progress";
   if (names === repoNames) {
     repos.forEach((r, i) => { const o = sel.options[i]; if (o && o.textContent !== text(r)) o.textContent = text(r); });
     return;
@@ -3149,12 +3151,6 @@ function selectKind(kind, focus) {
   if (focus) b.focus();
 }
 
-function size(n) {
-  if (n < 1024) return n + " bytes";
-  if (n < 1 << 20) return (n / 1024).toFixed(1) + " KiB";
-  return (n / (1 << 20)).toFixed(1) + " MiB";
-}
-
 // cutCode is a name in code that is cut with "…" when its line has no room
 // for it, and whole in its tooltip (rule 14).
 function cutCode(cls, text) {
@@ -3207,7 +3203,7 @@ function renderChange(ch) {
     sec.append(ul);
   }
   if (ch.too_large) {
-    const note = el("div", "change-note", "The diff is " + size(ch.size) + ", more than 1 MiB, so it is not shown here. This prints it:");
+    const note = el("div", "change-note", "The diff is " + bytesText(ch.size) + ", more than 1 MiB, so it is not shown here. This prints it:");
     note.append(el("pre", null, ch.command));
     sec.append(note);
   } else if (!ch.diff) {
