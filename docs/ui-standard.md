@@ -32,7 +32,7 @@ The direction: Kiln looks and feels as native to macOS 26 and 27 as a web page c
 
 ## Layout
 
-18. **Nothing scrolls sideways that is not meant to:** only the board, a diff and a tab strip with no room. A column never scrolls sideways by itself. The board ends a margin after its last column.
+18. **Nothing scrolls sideways that is not meant to:** only the board, a diff, a document's table and a tab strip with no room. A column never scrolls sideways by itself. The board ends a margin after its last column.
 19. **In a narrow window the inspector lies over the content** instead of pushing it aside; a wide inspector is never narrower than the normal one.
 20. **Only what Kiln has.** The page shows no figure or control for a feature that is not built, such as a ceiling before the ceilings card.
 

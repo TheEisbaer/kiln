@@ -709,14 +709,27 @@ func dollars(usd float64) string {
 		sign, s = "-", s[1:]
 	}
 	whole, cents, _ := strings.Cut(s, ".")
+	return sign + "$" + thousands(whole) + "." + cents
+}
+
+// thousands puts a "," every three digits into a string of decimal digits.
+func thousands(digits string) string {
 	var b strings.Builder
-	for i, d := range whole {
-		if i > 0 && (len(whole)-i)%3 == 0 {
+	for i, d := range digits {
+		if i > 0 && (len(digits)-i)%3 == 0 {
 			b.WriteByte(',')
 		}
 		b.WriteRune(d)
 	}
-	return sign + "$" + b.String() + "." + cents
+	return b.String()
+}
+
+// count writes a count with its thousands separators, as "1,048".
+func count(n int) string {
+	if n < 0 {
+		return "-" + thousands(strconv.Itoa(-n))
+	}
+	return thousands(strconv.Itoa(n))
 }
 
 // costLabel says whose figure the cost is, and its stages with runs.
@@ -771,8 +784,8 @@ func measures(m store.Measures, p store.ProposalCounts) measuresJSON {
 		out.PerMerged = &v
 		per = figure(v)
 	}
-	out.Text = fmt.Sprintf("%d merged · interventions per merged card: %s · needed a follow-up fix: %d of %d · %d dropped · proposals: %d made, %d accepted, %d dismissed",
-		m.Merged, per, m.NeededFix, m.Merged, m.Dropped, p.Made, p.Accepted, p.Dismissed)
+	out.Text = fmt.Sprintf("%s merged · interventions per merged card: %s · needed a follow-up fix: %s of %s · %s dropped · proposals: %s made, %s accepted, %s dismissed",
+		count(m.Merged), per, count(m.NeededFix), count(m.Merged), count(m.Dropped), count(p.Made), count(p.Accepted), count(p.Dismissed))
 	return out
 }
 
@@ -792,7 +805,17 @@ func proposal(p store.Proposal, cardHeadline string) proposalJSON {
 
 // figure is v rounded to two decimals, without trailing zeros or a dot.
 func figure(v float64) string {
-	return strings.TrimSuffix(strings.TrimRight(strconv.FormatFloat(v, 'f', 2, 64), "0"), ".")
+	s := strings.TrimRight(strconv.FormatFloat(v, 'f', 2, 64), "0")
+	whole, frac, _ := strings.Cut(s, ".")
+	sign := ""
+	if strings.HasPrefix(whole, "-") {
+		sign, whole = "-", whole[1:]
+	}
+	whole = sign + thousands(whole)
+	if frac == "" {
+		return whole
+	}
+	return whole + "." + frac
 }
 
 func (h *handler) board(w http.ResponseWriter, r *http.Request) {

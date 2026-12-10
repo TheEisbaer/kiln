@@ -374,7 +374,7 @@ function measure() {
     const scrollsY = isRoot ? !/hidden|clip/.test(oy) && el.scrollHeight > el.clientHeight + 1 : /auto|scroll/.test(oy) && el.scrollHeight > el.clientHeight + 1;
     if (scrollsY && !String(st.scrollbarGutter || "").startsWith("stable")) add(11, el, "scrolls without scrollbar-gutter: stable", "scrollHeight " + el.scrollHeight + " > clientHeight " + el.clientHeight + ", gutter " + st.scrollbarGutter);
     const scrollsX = isRoot ? !/hidden|clip/.test(ox) && el.scrollWidth > el.clientWidth + 1 : /auto|scroll/.test(ox) && el.scrollWidth > el.clientWidth + 1;
-    if (scrollsX && !el.matches('#board, .file pre, [role="tablist"]')) add(18, el, "scrolls sideways", "scrollWidth " + el.scrollWidth + " > clientWidth " + el.clientWidth);
+    if (scrollsX && !el.matches('#board, .file pre, .doc .table, [role="tablist"]')) add(18, el, "scrolls sideways", "scrollWidth " + el.scrollWidth + " > clientWidth " + el.clientWidth);
   }
   // Rule 18: the board that scrolls sideways ends, scrolled to its end, at
   // least its left padding after its last column.

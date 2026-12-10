@@ -124,10 +124,26 @@ func TestMeasures(t *testing.T) {
 }
 
 func TestFigure(t *testing.T) {
-	for v, want := range map[float64]string{0: "0", 1: "1", 0.5: "0.5", 2.0 / 3: "0.67", 10: "10", 1.25: "1.25", 1.999: "2"} {
+	for v, want := range map[float64]string{0: "0", 1: "1", 0.5: "0.5", 2.0 / 3: "0.67", 10: "10", 1.25: "1.25", 1.999: "2", 1234.5: "1,234.5", 1000: "1,000"} {
 		if got := figure(v); got != want {
 			t.Errorf("figure(%v) = %q, want %q", v, got, want)
 		}
+	}
+}
+
+func TestThousands(t *testing.T) {
+	for n, want := range map[int]string{0: "0", 7: "7", 999: "999", 1000: "1,000", 1048: "1,048", 123456: "123,456", 1000000: "1,000,000", -1048: "-1,048"} {
+		if got := count(n); got != want {
+			t.Errorf("count(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+func TestMeasuresText(t *testing.T) {
+	got := measures(store.Measures{Merged: 1048, NeededFix: 57, Dropped: 212, Interventions: 3311}, store.ProposalCounts{Made: 1530, Accepted: 1102, Dismissed: 391}).Text
+	want := "1,048 merged · interventions per merged card: 3.16 · needed a follow-up fix: 57 of 1,048 · 212 dropped · proposals: 1,530 made, 1,102 accepted, 391 dismissed"
+	if got != want {
+		t.Errorf("the text %q, want %q", got, want)
 	}
 }
 
