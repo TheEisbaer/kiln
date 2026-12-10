@@ -134,6 +134,9 @@
 /* Today's screens on the tokens: their old names, until the cards that
    rebuild them use the tokens' own. */
 :root {
+  /* The mockup's size of a path and a quote in the inspector, which the
+     tokens lack. */
+  --fs-11-5: calc(var(--text-size) * 11.5 / 13);
   --bg: var(--content);
   --bg-2: var(--well);
   --surface: var(--content-2);
@@ -523,8 +526,8 @@ button:disabled { opacity: .55; cursor: default; }
 .cv-tabs.more-r { mask-image: linear-gradient(to left, transparent, #000 28px); }
 .cv-tabs.more-l { mask-image: linear-gradient(to right, transparent, #000 28px); }
 .cv-tabs.more-l.more-r { mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
-.cv-tabs [role="tab"] { flex: 1 0 auto; font-weight: 500; border: 0; background: none; height: 24px; padding: 0 4px; border-radius: 999px; font-size: var(--fs-12); color: var(--label); display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; cursor: default; }
-.cv-tabs [role="tab"][aria-selected="true"] { background: var(--seg-on); box-shadow: var(--shadow-tile); }
+.cv-tabs [role="tab"], .docs-nav [role="tab"] { flex: 1 0 auto; font-weight: 500; border: 0; background: none; height: 24px; padding: 0 4px; border-radius: 999px; font-size: var(--fs-12); color: var(--label); display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; cursor: default; }
+.cv-tabs [role="tab"][aria-selected="true"], .docs-nav [role="tab"][aria-selected="true"] { background: var(--seg-on); box-shadow: var(--shadow-tile); }
 /* The count and the live dot are drawn by ::after and ::before, so that the
    label's text stays one line of text to rule 8's measure. */
 .cv-tabs [data-n]::after { content: attr(data-n); flex: none; min-width: 16px; padding: 0 5px; border-radius: 999px; background: var(--fill-2); color: var(--label-2); font-size: var(--fs-10); font-weight: 700; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
@@ -539,7 +542,7 @@ button:disabled { opacity: .55; cursor: default; }
 .cv-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .cv-facts .row, .cv-facts .rows { display: contents; }
 .cv-facts .parts { color: var(--label-2); }
-.cv-facts a, .inspector .timeline a { color: var(--accent); text-decoration: none; }
+.cv-facts a { color: var(--accent); text-decoration: none; }
 /* A reviewer's comments, as Kiln read them: text that wraps, never sideways */
 .comments { display: grid; gap: 14px; }
 .comments .read { font-size: var(--fs-12); color: var(--label-2); }
@@ -554,7 +557,6 @@ pre.output.comment { max-height: none; overflow: visible; white-space: pre-wrap;
 .runs .reached .facts { display: flex; flex-wrap: wrap; gap: 0 6px; }
 .runs .reached .fact:not(:last-child)::after { content: "\00a0·"; color: var(--faint); }
 .inspector .section { margin-top: 0; }
-.inspector .timeline .run { overflow-wrap: anywhere; }
 /* A document's table fits the pane: it takes its width, and its cells wrap */
 .inspector .doc table { width: 100%; font-size: var(--fs-12); }
 .inspector .doc th, .inspector .doc td { padding: 4px 6px; }
@@ -565,9 +567,6 @@ pre.output.comment { max-height: none; overflow: visible; white-space: pre-wrap;
 .fact { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fact.mono { font-size: 11px; }
 .fact.failed { color: var(--amber-ink); }
-.workflows { background: var(--amber-soft); border: 1px solid var(--amber-line); color: var(--amber-ink); border-radius: 10px; padding: 10px 14px; font-size: 13px; margin: 0 0 12px; }
-.workflows code { font-family: var(--mono); font-size: 12.5px; }
-.workflows ul { margin: 6px 0 0; padding-left: 1.3em; }
 .yournote {
   border-radius: 10px; padding: 10px 14px; margin: 0 0 16px;
   background: var(--surface); border: 1px solid var(--line-soft); border-left: 3px solid var(--accent);
@@ -608,8 +607,16 @@ pre.output.comment { max-height: none; overflow: visible; white-space: pre-wrap;
   padding: 6px 26px 18px; color: var(--text-2); line-height: 1.62; font-size: 14px;
   overflow-wrap: anywhere;
 }
-.doc + .older { margin-top: 10px; }
-.doc .from { font-family: var(--mono); font-size: 11.5px; color: var(--faint); margin: 12px 0 -4px; }
+/* The documents: a segmented control of the kinds, as the tabs' strip but
+   with rounded corners (rules 7 and 8), and a panel per kind: the newest
+   document, who wrote it and when, under it, its note and the earlier ones. */
+.docs-nav { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--fill); margin: 0 0 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.docs-nav [role="tab"] { border-radius: 8px; }
+.doc-by { font-size: var(--fs-11); color: var(--label-3); margin-top: 6px; overflow-wrap: anywhere; }
+.doc-by .mono { font-family: var(--mono); }
+.doc-kind .yournote { margin: 10px 0 0; }
+.doc-kind .older { margin-top: 10px; }
+.older .doc-old + .doc-old { margin-top: 12px; }
 .doc h1, .doc h2, .doc h3, .doc h4, .doc h5, .doc h6 { color: var(--text); line-height: 1.3; margin: 1.3em 0 .5em; font-weight: 650; }
 .doc h1 { font-size: 20px; }
 .doc h2 { font-size: 16.5px; padding-bottom: 6px; border-bottom: 1px solid var(--line-soft); }
@@ -630,50 +637,86 @@ pre.output.comment { max-height: none; overflow: visible; white-space: pre-wrap;
 .doc table { border-collapse: collapse; font-size: 13px; min-width: 50%; }
 .doc th, .doc td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
 .doc th { background: var(--bg-2); color: var(--text); font-weight: 600; }
-/* The change */
-.change-where { font-size: 13px; color: var(--text-2); margin: 0 0 10px; overflow-wrap: anywhere; }
-.change-where code, .change-note code { font-family: var(--mono); font-size: 12.5px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 5px; padding: 1px 5px; }
-.commits { list-style: none; margin: 0 0 12px; padding: 0; font-size: 13px; }
+/* The change: the branch and the total on one line that wraps, the copy,
+   the warning on workflow files, the commits, and a box per file. A name too
+   long for its line is cut with "…" and whole in its tooltip (rule 14); only
+   a file's diff, .file pre, scrolls sideways (rule 18). */
+.change { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.change-where { font-size: var(--fs-12); color: var(--label-2); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
+.change-where > .ico { color: var(--label-2); }
+.change-on, .change-copy { display: flex; align-items: baseline; gap: 4px; min-width: 0; white-space: nowrap; }
+/* The branch takes the room the line has left beside the icon and the
+   total, up to its whole length, so that the three share the line. */
+.change-on { flex: 1 1 0; max-width: max-content; }
+.change-copy { font-size: var(--fs-12); color: var(--label-2); margin: 0; }
+.change-branch, .change-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.change-where code, .change-copy code, .change-note code { font-family: var(--mono); font-size: var(--fs-11-5); color: var(--label); }
+.change-total { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.add-n { color: var(--green); }
+.del-n { color: var(--red); }
+.warnline { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-12); padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--orange) 12%, transparent); }
+.warnline .ico { color: var(--orange); }
+.warnline > div { min-width: 0; flex: 1; }
+.warnline ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.warnline code { display: block; font-family: var(--mono); font-size: var(--fs-11-5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.commits { list-style: none; margin: 0; padding: 0; font-size: 13px; }
 .commits li { display: flex; gap: 10px; align-items: baseline; padding: 2px 0; color: var(--text-2); }
 .commits .hash { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; }
 .change-note { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px 14px; font-size: 13px; color: var(--text-2); }
 .change-note pre { margin: 8px 0 0; padding: 8px 10px; background: var(--bg-2); border: 1px solid var(--line-soft); border-radius: 6px; overflow-x: auto; font: 12.5px/1.5 var(--mono); }
-.file { border: 1px solid var(--line-soft); border-radius: 10px; overflow: hidden; margin: 0 0 12px; background: var(--surface); }
-.file .fhead { display: flex; gap: 10px; align-items: baseline; padding: 8px 14px; border-bottom: 1px solid var(--line-soft); background: var(--bg-2); }
-.file .path { font-family: var(--mono); font-size: 12.5px; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
-.file .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
-.file .tag.workflow { color: var(--amber-ink); border-color: var(--amber-line); background: var(--amber-soft); }
-.file .counts { margin-left: auto; font-family: var(--mono); font-size: 11.5px; white-space: nowrap; }
-.file .counts .a { color: var(--add); }
-.file .counts .d { color: var(--del); margin-left: 6px; }
-.file pre { margin: 0; overflow-x: auto; font: 12px/1.55 var(--mono); tab-size: 4; }
-.file pre .lines { display: inline-block; min-width: 100%; padding: 6px 0; }
-.file pre .l { display: block; padding: 0 14px; white-space: pre; color: var(--text-2); }
-.file pre .l.add { color: var(--add); background: var(--add-soft); }
-.file pre .l.del { color: var(--del); background: var(--del-soft); }
-.file pre .l.hunk { color: var(--faint); padding-top: 4px; padding-bottom: 2px; }
+.diff { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.file { border-radius: var(--radius-group); overflow: hidden; box-shadow: inset 0 0 0 .5px var(--separator); background: var(--content-2); }
+.fhead { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: var(--fs-12); border-bottom: .5px solid var(--separator); }
+.fhead > .ico { color: var(--label-2); }
+.file .wf { display: inline-flex; flex: none; }
+.file .wf .ico { color: var(--orange); }
+.file .path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-11-5); color: var(--label); font-weight: 600; }
+.file .tag { flex: none; font-size: var(--fs-11); color: var(--label-2); border: 1px solid var(--separator); border-radius: 999px; padding: 0 7px; }
+.file .counts { flex: none; margin-left: auto; font-size: var(--fs-11); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.file .counts .del-n { margin-left: 6px; }
+.file pre { margin: 0; padding: 6px 0; font: var(--fs-11-5)/1.55 var(--mono); overflow-x: auto; tab-size: 4; }
+.file pre .lines { display: inline-block; min-width: 100%; }
+.file pre .l { display: block; padding: 0 12px; white-space: pre; color: var(--text-2); }
+.file pre .l.add { color: var(--add); background: color-mix(in srgb, var(--green) 13%, transparent); }
+.file pre .l.del { color: var(--del); background: color-mix(in srgb, var(--red) 12%, transparent); }
+.file pre .l.hunk { color: var(--label-3); padding-top: 4px; padding-bottom: 2px; }
 .file pre .l.note { color: var(--muted); font-style: italic; }
 .older summary { cursor: pointer; color: var(--muted); font-size: 12.5px; padding: 6px 2px; }
 .older .doc { margin-top: 8px; }
 
-/* The history */
-.timeline { list-style: none; margin: 0; padding: 0 0 0 4px; }
-.timeline li { position: relative; padding: 0 0 16px 22px; }
-.timeline li::before { content: ""; position: absolute; left: 3px; top: 14px; bottom: -2px; width: 1px; background: var(--line); }
-.timeline li:last-child::before { display: none; }
-.timeline .mark { position: absolute; left: 0; top: 6px; width: 7px; height: 7px; border-radius: 50%; }
-.timeline .line1 { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-.timeline .to { font-weight: 550; color: var(--text); }
-.timeline .by { font-size: 12px; color: var(--muted); }
-.timeline .when { margin-left: auto; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
-.timeline .why { font-size: 12.5px; color: var(--text-2); margin-top: 2px; overflow-wrap: anywhere; }
+/* The history, newest first: a line down the entries and a dot in each
+   entry's stage's colour on it, drawn by ::before (a proposal's entry has
+   none); a failed check's, feedback's or expired builds' output in .h-quote,
+   which wraps and never scrolls sideways (rule 18). */
+.hist { list-style: none; margin: 0; padding: 0 0 0 18px; position: relative; }
+.hist::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 1.5px; border-radius: 1px; background: var(--separator); }
+.hist li { position: relative; padding: 0 0 14px; min-width: 0; }
+.hist li::before { content: ""; position: absolute; left: -18px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 3px var(--content); }
+.hist li.proposal::before { display: none; }
+.hist li.backlog { --dot: var(--stage-backlog); }
+.hist li.spec { --dot: var(--stage-spec); }
+.hist li.implement { --dot: var(--stage-implement); }
+.hist li.review { --dot: var(--stage-review); }
+.hist li.done { --dot: var(--stage-done); }
+.h-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.h-to { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.h-by { font-size: var(--fs-12); color: var(--label-2); }
+.h-when { margin-left: auto; font-size: var(--fs-11); color: var(--label-3); font-variant-numeric: tabular-nums; }
+.h-why { margin-top: 3px; color: var(--label); line-height: 1.45; overflow-wrap: anywhere; }
+.h-note { margin-top: 5px; padding: 1px 0 1px 10px; border-left: 2px solid var(--accent); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.h-quote {
+  margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--content-2); font: var(--fs-11-5)/1.5 var(--mono); color: var(--label-2);
+  max-height: 18em; overflow: auto; scrollbar-gutter: stable; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.h-meta { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 2px 10px; font: var(--fs-11) var(--mono); color: var(--label-3); }
+.h-meta .fact { font-size: inherit; color: inherit; }
+.h-meta .fact.failed { color: var(--amber-ink); }
+.h-meta .h-run { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 pre.output {
   margin: 6px 0 0; padding: 8px 10px; max-height: 18em; overflow: auto; scrollbar-gutter: stable; white-space: pre-wrap; overflow-wrap: anywhere;
   font-family: var(--mono); font-size: 11.5px; line-height: 1.45; color: var(--text);
   background: var(--surface); border: 1px solid var(--line-soft); border-radius: 8px;
 }
-.timeline .run { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
-.timeline .words { font-size: 12.5px; color: var(--text-2); margin-top: 4px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line)); }
 
 /* Sheets and alerts: modal dialogs on glass that stays at least 80% opaque,
    as they carry content (rule 3); solid with reduced transparency. A sheet
@@ -822,7 +865,7 @@ dialog.sheet::backdrop { transition: opacity .2s ease; }
       <div id="p-note"></div>
       <div id="p-findings"></div>
       <div class="section"><h2>The card</h2><pre class="cardtext" id="p-text"></pre></div>
-      <div class="section"><h2>History</h2><ol class="timeline" id="p-history"></ol></div>
+      <div class="section"><h2>History</h2><ol class="hist" id="p-history"></ol></div>
     </div>
     <div class="cv-panel" role="tabpanel" id="p-panel-comments" aria-labelledby="p-tab-comments" tabindex="0" hidden><div id="p-comments"></div></div>
     <div class="cv-panel" role="tabpanel" id="p-panel-documents" aria-labelledby="p-tab-documents" tabindex="0" hidden><div id="p-docs"></div></div>
@@ -938,7 +981,10 @@ function moveLabel(c, action) {
   return MOVES[action] || action;
 }
 function canPublish(c) { return c.moves.some((m) => m.action === "publish"); }
-const KIND_NAME = { spec: "The spec", report: "The report", "pull-request": "The pull request's text", review: "The review" };
+// The kinds of document, in the order of the Documents' control, and their
+// labels; a kind the page does not know comes after them, by its name.
+const KINDS = ["spec", "report", "review", "pull-request"];
+const KIND_NAME = { spec: "Spec", report: "Report", review: "Review", "pull-request": "Pull request" };
 const WAITS = {
   run: "waits for a run", approval: "waits for your approval", developer: "needs you",
   room: "queued", host: "waits for the Git host", nothing: "done",
@@ -1155,7 +1201,7 @@ function reasonParts(reason) {
   const facts = [];
   const failed = exit !== "0" || !!oom || subtype !== "success";
   if (failed) facts.push(["failed", "failed: exit " + exit + (oom || "") + ", " + (subtype ? "result " + subtype : "no result")]);
-  if (turns !== undefined) facts.push(["", turns === "1" ? "1 turn" : turns + " turns"], ["", "$" + cost]);
+  if (turns !== undefined) facts.push(["", turns === "1" ? "1 turn" : num(turns) + " turns"], ["", "$" + cost]);
   if (saved) facts.push(["mono", saved.slice(0, 7), "the commit it saved"]);
   return { sentence: sentence(reason.slice(0, m.index)), facts, failed };
 }
@@ -2319,7 +2365,7 @@ function renderCard(c) {
     box.append(sec);
   });
   if (c.run) renderActivity(c.activity);
-  part("docs", c.documents, () => renderDocuments(c.documents || []));
+  part("docs", [c.documents, c.history], () => renderDocuments(c.documents || [], c.history || []));
   part("change", c.change, () => $("p-change").replaceChildren(...(c.change ? [renderChange(c.change)] : [])));
   part("text", c.text, () => { $("p-text").textContent = c.text; });
   part("history", c.history, () => renderHistory(c.history));
@@ -3019,37 +3065,88 @@ function specNote(note) {
   return n;
 }
 
-// renderDocuments shows the card's documents, newest first, each kind under
-// its heading with its earlier ones folded.
-function renderDocuments(docs) {
+// chosenKind is the kind of document chosen last, for the page's life, as
+// chosenTab is: a card without it shows its newest kind.
+let chosenKind = null;
+
+// docBy is the line under a document: the run that wrote it and, when the
+// history has an entry of that run, the time of its newest.
+function docBy(d, history) {
+  const by = el("div", "doc-by");
+  by.append(document.createTextNode("By run "), el("span", "mono", d.run));
+  const of = history.filter((e) => e.run && e.run === d.run);
+  if (of.length) by.append(document.createTextNode(SEP + when(of[of.length - 1].at)));
+  return by;
+}
+
+// renderDocuments shows the card's documents: a segmented control of its
+// kinds, hidden with one, and a panel per kind with its newest document
+// rendered, who wrote it, an approved spec's note, and the earlier ones
+// folded, each rendered whole.
+function renderDocuments(docs, history) {
   const box = $("p-docs");
   box.replaceChildren();
-  const kinds = [];
-  for (const d of docs.slice().reverse()) if (!kinds.includes(d.kind)) kinds.push(d.kind);
+  if (!docs.length) return;
+  const kinds = KINDS.filter((k) => docs.some((d) => d.kind === k));
+  for (const d of docs) if (!kinds.includes(d.kind)) kinds.push(d.kind);
+  const nav = el("div", "docs-nav");
+  nav.setAttribute("role", "tablist");
+  nav.setAttribute("aria-label", "Kinds of document");
+  nav.hidden = kinds.length < 2;
+  box.append(nav);
   for (const kind of kinds) {
+    const b = el("button", null, KIND_NAME[kind] || kind);
+    b.type = "button";
+    b.id = "p-kind-" + kind;
+    b.dataset.kind = kind;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-controls", "p-doc-" + kind);
+    nav.append(b);
     const of = docs.filter((d) => d.kind === kind);
     const newest = of[of.length - 1];
-    const sec = el("div", "section");
-    const h = el("h2", null, KIND_NAME[kind] || "The " + kind);
-    h.append(el("span", "sub", "by run " + newest.run));
-    sec.append(h);
+    const panel = el("div", "doc-kind");
+    panel.id = "p-doc-" + kind;
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-labelledby", b.id);
     const doc = el("div", "doc");
     doc.append(markdown(newest.text));
-    sec.append(doc);
-    if (newest.note) sec.append(specNote(newest.note));
+    panel.append(doc, docBy(newest, history));
+    if (newest.note) panel.append(specNote(newest.note));
     if (of.length > 1) {
       const older = el("details", "older");
-      older.append(el("summary", null, "Earlier, " + (of.length - 1) + " more"));
+      older.append(el("summary", null, "Earlier, " + num(of.length - 1) + " more"));
       for (const d of of.slice(0, -1).reverse()) {
-        const o = el("div", "doc");
-        o.append(el("div", "from", "by run " + d.run), markdown(d.text));
+        const o = el("div", "doc-old");
+        const od = el("div", "doc");
+        od.append(markdown(d.text));
+        o.append(od, docBy(d, history));
         if (d.note) o.append(specNote(d.note));
         older.append(o);
       }
-      sec.append(older);
+      panel.append(older);
     }
-    box.append(sec);
+    box.append(panel);
   }
+  showKind(kinds.includes(chosenKind) ? chosenKind : docs[docs.length - 1].kind);
+}
+
+// showKind shows one kind's panel and hides the others; only the selected
+// kind is in the Tab order.
+function showKind(kind) {
+  for (const b of $("p-docs").querySelectorAll('.docs-nav [role="tab"]')) {
+    const on = b.dataset.kind === kind;
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
+    $(b.getAttribute("aria-controls")).hidden = !on;
+  }
+}
+
+function selectKind(kind, focus) {
+  const b = $("p-kind-" + kind);
+  if (!b) return;
+  chosenKind = kind;
+  showKind(kind);
+  if (focus) b.focus();
 }
 
 function size(n) {
@@ -3058,26 +3155,46 @@ function size(n) {
   return (n / (1 << 20)).toFixed(1) + " MiB";
 }
 
-// renderChange shows where the card's change is, its commits, and its diff.
+// cutCode is a name in code that is cut with "…" when its line has no room
+// for it, and whole in its tooltip (rule 14).
+function cutCode(cls, text) {
+  const c = el("code", cls, text);
+  c.title = text;
+  return c;
+}
+
+// renderChange shows where the card's change is, with the total of its
+// diff, the workflow files it touches, its commits, and each file's diff.
 function renderChange(ch) {
-  const sec = el("div", "section");
-  const h = el("h2", null, "The change");
-  sec.append(h);
+  const sec = el("div", "change");
   if (ch.error) {
     sec.append(el("div", "change-note", "The change cannot be read: " + ch.error));
     return sec;
   }
+  const shown = !ch.too_large && !!ch.diff;
+  const diff = shown ? diffView(ch.diff, ch.workflows || []) : null;
   const where = el("p", "change-where");
-  where.append(document.createTextNode("On the branch "), el("code", null, ch.branch),
-    document.createTextNode(" in "), el("code", null, ch.repo));
-  sec.append(where);
+  const on = el("span", "change-on");
+  on.append(document.createTextNode("On the branch"), cutCode("change-branch", ch.branch));
+  where.append(icon("pr"), on);
+  if (diff) {
+    const total = el("span", "change-total");
+    total.append(el("span", "add-n", "+" + num(diff.add)), document.createTextNode(" "), el("span", "del-n", "−" + num(diff.del)),
+      document.createTextNode(" in " + (diff.files === 1 ? "1 file" : num(diff.files) + " files")));
+    where.append(total);
+  }
+  const copy = el("p", "change-copy");
+  copy.append(document.createTextNode("In"), cutCode("change-path", ch.repo));
+  sec.append(where, copy);
   if (ch.workflows && ch.workflows.length) {
-    const w = el("div", "workflows");
-    w.append(el("b", null, "This change touches workflow files."),
+    const w = el("div", "warnline");
+    const words = el("div");
+    words.append(el("b", null, "This change touches workflow files."),
       document.createTextNode(" The Git host runs them as soon as the change is published, so publishing asks you first."));
     const ul = el("ul");
-    for (const f of ch.workflows) { const li = el("li"); li.append(el("code", null, f)); ul.append(li); }
-    w.append(ul);
+    for (const f of ch.workflows) { const li = el("li"); li.append(cutCode(null, f)); ul.append(li); }
+    words.append(ul);
+    w.append(icon("warning", true), words);
     sec.append(w);
   }
   if (ch.commits.length) {
@@ -3096,27 +3213,42 @@ function renderChange(ch) {
   } else if (!ch.diff) {
     sec.append(el("div", "change-note", "The branch changes no file."));
   } else {
-    sec.append(diffView(ch.diff, ch.workflows || []));
+    sec.append(diff.el);
   }
   return sec;
 }
 
 // diffView renders a diff as git writes it: a heading per file, then its
-// lines, added ones green and removed ones red.
+// lines, added ones green and removed ones red. It returns the rendering and
+// the diff's totals, counted as each file's are: the added and removed lines
+// inside hunks, and a file per heading, or one for a diff without any.
 function diffView(diff, workflows) {
   const all = el("div", "diff");
+  const total = { el: all, add: 0, del: 0, files: 0 };
   let file = null;
   const finish = () => {
     if (!file) return;
-    file.counts.replaceChildren(el("span", "a", "+" + file.add), el("span", "d", "−" + file.del));
+    file.counts.replaceChildren(el("span", "add-n", "+" + num(file.add)), el("span", "del-n", "−" + num(file.del)));
+    total.add += file.add;
+    total.del += file.del;
   };
   const start = (path) => {
     finish();
+    total.files++;
     const f = el("div", "file");
     const head = el("div", "fhead");
     const name = el("span", "path", path);
+    name.title = path;
     const counts = el("span", "counts");
-    head.append(name, counts);
+    let mark = icon("spec");
+    if (workflows.includes(path) || /^\.github\/workflows\//.test(path)) {
+      mark = el("span", "wf");
+      mark.setAttribute("role", "img");
+      mark.setAttribute("aria-label", "Workflow file");
+      mark.title = "Workflow file";
+      mark.append(icon("warning", true));
+    }
+    head.append(mark, name, counts);
     const pre = el("pre");
     const lines = el("code", "lines");
     pre.append(lines);
@@ -3125,14 +3257,12 @@ function diffView(diff, workflows) {
     file = { head, name, counts, lines, add: 0, del: 0, inHunk: false };
   };
   const line = (cls, text) => file.lines.append(el("span", "l" + (cls ? " " + cls : ""), text));
-  const tag = (text, cls) => file.head.insertBefore(el("span", "tag" + (cls ? " " + cls : ""), text), file.counts);
+  const tag = (text) => file.head.insertBefore(el("span", "tag", text), file.counts);
   for (const l of diff.replace(/\n$/, "").split("\n")) {
     if (l.startsWith("diff --git ")) {
       const rest = l.slice(11);
       const n = (rest.length - 5) / 2;
-      const p = Number.isInteger(n) && rest.startsWith("a/") && rest.slice(n + 2, n + 5) === " b/" ? rest.slice(n + 5) : rest;
-      start(p);
-      if (workflows.includes(p) || /^\.github\/workflows\//.test(p)) tag("workflow", "workflow");
+      start(Number.isInteger(n) && rest.startsWith("a/") && rest.slice(n + 2, n + 5) === " b/" ? rest.slice(n + 5) : rest);
       continue;
     }
     if (!file) start("");
@@ -3141,7 +3271,7 @@ function diffView(diff, workflows) {
       if (l.startsWith("+++ ") || l.startsWith("--- ") || l.startsWith("index ")) continue;
       if (l.startsWith("new file mode")) { tag("new"); continue; }
       if (l.startsWith("deleted file mode")) { tag("deleted"); continue; }
-      if (l.startsWith("rename from ")) { file.name.textContent = l.slice(12) + " → " + file.name.textContent; continue; }
+      if (l.startsWith("rename from ")) { file.name.textContent = l.slice(12) + " → " + file.name.textContent; file.name.title = file.name.textContent; continue; }
       if (/^(rename to|similarity index|dissimilarity index|old mode|new mode|copy from|copy to) /.test(l)) continue;
       line("note", l);
       continue;
@@ -3153,7 +3283,7 @@ function diffView(diff, workflows) {
     else line("", l);
   }
   finish();
-  return all;
+  return total;
 }
 
 // SENT_MARK is web.go's sentMark: a host to which a run sent more in all is
@@ -3188,35 +3318,52 @@ function reachedInto(li, r) {
   li.append(box);
 }
 
-// renderHistory lists the card's history, newest first; the hosts a run
-// reached are under the run in Runs.
+// historyFacts is an entry's facts: its run's id, then its reason's facts,
+// "failed" last.
+function historyFacts(e, r) {
+  const facts = [];
+  if (e.run) facts.push(["mono h-run", e.run]);
+  facts.push(...r.facts.filter((f) => f[0] !== "failed"), ...r.facts.filter((f) => f[0] === "failed"));
+  return facts;
+}
+
+// renderHistory lists the card's history, newest first, each entry with its
+// dot in its stage's colour, what it did, by whom and when, the developer's
+// note, the reason, a failed check's, feedback's or expired builds' output,
+// and its run's facts. The hosts a run reached are under the run in Runs.
 function renderHistory(history) {
   const ol = $("p-history");
   ol.replaceChildren();
   for (const e of history.slice().reverse()) {
-    const li = el("li");
+    const head = el("div", "h-head");
     if (e.proposal) {
       // A move on a proposal changes no card: its reason is its line.
-      const l1 = el("div", "line1");
-      l1.append(el("span", "to", e.reason), el("span", "by", "by you"), el("span", "when", when(e.at)));
-      li.append(el("span", "mark dot"), l1);
-      if (e.note) li.append(el("div", "words", e.note));
+      const li = el("li", "h-entry proposal");
+      head.append(el("span", "h-to", e.reason), el("span", "h-by", "by you"), el("span", "h-when", when(e.at)));
+      li.append(head);
+      if (e.note) li.append(el("div", "h-note", e.note));
       ol.append(li);
       continue;
     }
-    const mark = el("span", "mark dot " + e.stage);
-    const l1 = el("div", "line1");
+    const li = el("li", "h-entry " + e.stage);
     const to = e.did ? DID[e.did] || e.did : e.dropped ? "dropped" : e.stage === "backlog" && e.waits_for === "developer" ? "not started" : WAITS[e.waits_for] || e.waits_for;
-    l1.append(el("span", "to", STAGE_NAME[e.stage] + ", " + to));
-    l1.append(el("span", "by", "by " + (e.cause === "developer" ? "you" : e.cause === "run" ? "its run" : e.cause === "host" ? "the Git host" : "the " + e.cause)));
-    l1.append(el("span", "when", when(e.at)));
-    li.append(mark, l1);
-    // The developer's note is their words, as they wrote them.
-    // The store's words on an approval's later cards are a reason.
-    if (e.cause === "developer" && !e.note && laterReason(e.reason)) { const w = el("div", "why"); reasonInto(w, e.reason, "", true); li.append(w); }
-    else if (e.cause === "developer") { if (e.note) li.append(el("div", "words", e.note)); }
-    else if (e.reason) { const w = el("div", "why"); reasonInto(w, e.reason, "", true); li.append(w); }
-    if (e.run) li.append(el("div", "run", e.run));
+    head.append(el("span", "h-to", STAGE_NAME[e.stage] + ", " + to),
+      el("span", "h-by", "by " + (e.cause === "developer" ? "you" : e.cause === "run" ? "its run" : e.cause === "host" ? "the Git host" : "the " + e.cause)),
+      el("span", "h-when", when(e.at)));
+    li.append(head);
+    // The developer's note is their words, as they wrote them. The store's
+    // words on an approval's later cards are a reason.
+    if (e.cause === "developer" && e.note) li.append(el("div", "h-note", e.note));
+    const reason = e.cause !== "developer" || (!e.note && laterReason(e.reason)) ? e.reason : "";
+    const r = reasonParts(reason);
+    if (r.sentence) li.append(el("div", "h-why", r.sentence));
+    if (r.output) li.append(el("pre", "h-quote", r.output));
+    const facts = historyFacts(e, r);
+    if (facts.length) {
+      const meta = factsOf(facts);
+      meta.className = "h-meta";
+      li.append(meta);
+    }
     ol.append(li);
   }
 }
@@ -3496,6 +3643,21 @@ $("p-tabs").addEventListener("keydown", (e) => {
   if (to === undefined) return;
   e.preventDefault();
   selectTab(tabs[to].dataset.tab, true);
+});
+// The kinds of document: as the tabs, on the Documents' control only.
+$("p-docs").addEventListener("click", (e) => {
+  const b = e.target.closest('.docs-nav [role="tab"]');
+  if (b) selectKind(b.dataset.kind, false);
+});
+$("p-docs").addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const kinds = [...$("p-docs").querySelectorAll('.docs-nav [role="tab"]')];
+  const i = kinds.indexOf(document.activeElement), n = kinds.length;
+  if (i < 0) return;
+  const to = { ArrowLeft: (i + n - 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  selectKind(kinds[to].dataset.kind, true);
 });
 $("p-tabs").addEventListener("scroll", () => moreOf($("p-tabs")), { passive: true });
 new ResizeObserver(() => moreOf($("p-tabs"))).observe($("p-tabs"));
