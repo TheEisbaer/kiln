@@ -28,7 +28,15 @@
 // width; when the card, a sheet or an alert has more than one filled accent
 // button; when Escape on the sheet closes more than the sheet, or Cancel more
 // than the alert; and when the last Escape leaves the inspector open or the
-// hash set. The fixture server answers a POST with 403, so a Cancel or an
+// hash set. In the context of 1440 only, after the board's shot and its checks, the window
+// is widened to 2000 px, and <…>-2000-board.png is written, measured and checked; then to
+// 2560 px, checked with no shot; then it is set back to 1440. After every board shot and at
+// both wider widths boardChecks fails when Done's tiles are not in the order of the
+// fixture's done cards (newest since first, none last, a tie by the higher ID first), when a
+// column's width is more than 1 px from the board's width shared by five (padding and gaps
+// off, held between 280 and 400 px), when the board scrolls sideways while that share is
+// above 280 px, or when the share is between 280 and 400 px and the last column does not end
+// at the board's right padding. The fixture server answers a POST with 403, so a Cancel or an
 // Escape that sends a request fails too. Before each shot it waits for the
 // page's animations to end. A shot fails on an uncaught error of the page, a console error, a
 // failed request, an answer of 400 or more, the page's banner "offline"
@@ -527,6 +535,50 @@ function printBreaks(on) {
   return { fail: fail.length, off: off.length };
 }
 
+// doneWant is the ids of the fixture's done cards in the page's Done order:
+// the newest since first, a card with no since (or one that does not parse)
+// after those with one, a tie by the higher id first.
+function doneWant(cards) {
+  const time = (c) => Date.parse(c.since);
+  return cards.filter((c) => c.stage === "done").sort((a, b) => {
+    const ha = !Number.isNaN(time(a)), hb = !Number.isNaN(time(b));
+    if (ha !== hb) return ha ? -1 : 1;
+    if (ha && time(a) !== time(b)) return time(b) - time(a);
+    return b.id - a.id;
+  }).map((c) => c.id);
+}
+
+// boardChecks fails, through say, when Done's tiles are out of order or the
+// columns do not share the board's width as the page's rule says.
+async function boardChecks(page, f, say) {
+  const got = await page.evaluate(() => [...document.querySelectorAll('#board .col[aria-label="Done"] .tile')].map((t) => Number(t.dataset.id)));
+  const want = doneWant(f.cards);
+  const list = (ids) => ids.map((id) => "#" + id).join(", ");
+  if (got.join() !== want.join()) say("Done's tiles are " + list(got) + ", want " + list(want));
+  const m = await page.evaluate(() => {
+    const board = document.getElementById("board");
+    const st = getComputedStyle(board);
+    const cols = [...board.querySelectorAll(":scope > .col")];
+    return {
+      client: board.clientWidth, scroll: board.scrollWidth,
+      padL: parseFloat(st.paddingLeft) || 0, padR: parseFloat(st.paddingRight) || 0, gap: parseFloat(st.columnGap) || 0,
+      left: board.getBoundingClientRect().left + board.clientLeft,
+      widths: cols.map((c) => c.getBoundingClientRect().width),
+      lastRight: cols.length ? cols[cols.length - 1].getBoundingClientRect().right : 0,
+    };
+  });
+  const inner = m.client - m.padL - m.padR;
+  const share = (inner - 4 * m.gap) / 5;
+  const want5 = Math.min(400, Math.max(280, share));
+  const off = m.widths.find((w) => Math.abs(w - want5) > 1);
+  if (m.widths.length !== 5 || off !== undefined) say("the columns are " + m.widths.map((w) => Math.round(w)).join(", ") + " px wide, want " + want5.toFixed(1) + " each");
+  if (share > 280 && m.scroll > m.client + 1) say("the board scrolls sideways (" + m.scroll + " > " + m.client + ") though its columns could be " + share.toFixed(1) + " px");
+  if (share > 280 && share < 400) {
+    const edge = m.left + m.client - m.padR;
+    if (Math.abs(m.lastRight - edge) > 1) say("the last column ends at " + m.lastRight.toFixed(1) + ", not at the board's padding at " + edge.toFixed(1));
+  }
+}
+
 async function main() {
   const [dir, ...args] = process.argv.slice(2);
   const flag = args[0] !== undefined && args[0].startsWith("--on=") ? args.shift() : "";
@@ -543,7 +595,9 @@ async function main() {
   for (const f of fixtures) {
     const r = await within(fetch(f.url + "/api/board"), f.name + ": the board");
     if (!r.ok) throw new Error(f.name + ": the board answers " + r.status);
-    f.now = new Date((await r.json()).now);
+    const answer = await r.json();
+    f.now = new Date(answer.now);
+    f.cards = answer.cards;
   }
 
   const began = Date.now();
@@ -602,6 +656,25 @@ async function main() {
               shots++;
               console.log("shot " + base + "-board.png");
               await measured(page, boardLabel);
+              await boardChecks(page, f, say);
+
+              if (width === 1440) {
+                // A wide window: the columns share its width. The first
+                // shot shows Done, off screen at 1440.
+                const wideLabel = label + " board 2000";
+                await page.setViewportSize({ width: 2000, height: HEIGHT });
+                await frames(page, wideLabel + ": the window widened");
+                await page.screenshot({ path: path.join(dir, f.name + "-" + engine + "-" + scheme + "-2000-board.png"), fullPage: true, timeout: WAIT });
+                shots++;
+                console.log("shot " + f.name + "-" + engine + "-" + scheme + "-2000-board.png");
+                await measured(page, wideLabel);
+                await boardChecks(page, f, say);
+                await page.setViewportSize({ width: 2560, height: HEIGHT });
+                await frames(page, label + " board 2560: the window widened");
+                await boardChecks(page, f, say);
+                await page.setViewportSize({ width, height: HEIGHT });
+                await frames(page, label + ": the window back");
+              }
 
               if (f.card) {
                 label += " card " + f.card;

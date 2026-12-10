@@ -70,9 +70,6 @@ func TestMeasuresNeededFix(t *testing.T) {
 	if m.NeededFix != 1 || m.Merged != 2 {
 		t.Errorf("the figures: %+v", m)
 	}
-	if want := "2 merged · interventions per merged card: 0 · needed a follow-up fix: 1 of 2 · 0 dropped · proposals: 0 made, 0 accepted, 0 dismissed"; m.Text != want {
-		t.Errorf("the text %q, want %q", m.Text, want)
-	}
 	if body := f.do(t, "GET", "/api/board", "").Body.String(); !strings.Contains(body, `"needed_fix":1`) {
 		t.Errorf("the board lacks needed_fix: %s", body)
 	}

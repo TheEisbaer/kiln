@@ -141,8 +141,8 @@ func TestUIShots(t *testing.T) {
 		fixtures = append(fixtures, f)
 	}
 	names := uiShotNames(fixtures)
-	if len(names) != 240 {
-		t.Fatalf("%d names, want 240", len(names))
+	if len(names) != 252 {
+		t.Fatalf("%d names, want 252", len(names))
 	}
 	argsFile := filepath.Join(t.TempDir(), "args")
 	t.Setenv("UI_ARGS", argsFile)
@@ -163,7 +163,7 @@ func TestUIShots(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := "240 screenshots in " + dir; !strings.Contains(out, want) {
+		if want := "252 screenshots in " + dir; !strings.Contains(out, want) {
 			t.Errorf("the output lacks %q:\n%s", want, out)
 		}
 		args, err := os.ReadFile(argsFile)
@@ -183,7 +183,7 @@ func TestUIShots(t *testing.T) {
 
 	t.Run("a file missing", func(t *testing.T) {
 		_, _, err := shots(t, "empty-webkit-dark-800.png", "")
-		if err == nil || !strings.Contains(err.Error(), "1 of 240 screenshots are missing") || !strings.Contains(err.Error(), "\nempty-webkit-dark-800.png") {
+		if err == nil || !strings.Contains(err.Error(), "1 of 252 screenshots are missing") || !strings.Contains(err.Error(), "\nempty-webkit-dark-800.png") {
 			t.Errorf("the error is %v, want empty-webkit-dark-800.png named as missing", err)
 		}
 	})

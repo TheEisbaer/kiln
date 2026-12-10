@@ -405,7 +405,6 @@ type (
 		Dropped       int                `json:"dropped"`
 		NeededFix     int                `json:"needed_fix"`
 		Proposals     proposalCountsJSON `json:"proposals"`
-		Text          string             `json:"text"`
 	}
 	// proposalCountsJSON are the proposals made by reviews, accepted as
 	// cards and dismissed, over the whole history (ADR 0033, rule 4).
@@ -724,14 +723,6 @@ func thousands(digits string) string {
 	return b.String()
 }
 
-// count writes a count with its thousands separators, as "1,048".
-func count(n int) string {
-	if n < 0 {
-		return "-" + thousands(strconv.Itoa(-n))
-	}
-	return thousands(strconv.Itoa(n))
-}
-
 // costLabel says whose figure the cost is, and its stages with runs.
 func costLabel(c store.CardCost) string {
 	var stages []string
@@ -774,18 +765,14 @@ func tile(s store.Summary) tileJSON {
 	return t
 }
 
-// measures is the board's strip: the figures and the line that tells them.
+// measures is the board's measures: the figures the Inbox's foot shows.
 func measures(m store.Measures, p store.ProposalCounts) measuresJSON {
 	out := measuresJSON{Merged: m.Merged, Interventions: m.Interventions, Dropped: m.Dropped, NeededFix: m.NeededFix,
 		Proposals: proposalCountsJSON{Made: p.Made, Accepted: p.Accepted, Dismissed: p.Dismissed}}
-	per := "–"
 	if m.Merged > 0 {
 		v := float64(m.Interventions) / float64(m.Merged)
 		out.PerMerged = &v
-		per = figure(v)
 	}
-	out.Text = fmt.Sprintf("%s merged · interventions per merged card: %s · needed a follow-up fix: %s of %s · %s dropped · proposals: %s made, %s accepted, %s dismissed",
-		count(m.Merged), per, count(m.NeededFix), count(m.Merged), count(m.Dropped), count(p.Made), count(p.Accepted), count(p.Dismissed))
 	return out
 }
 
@@ -801,21 +788,6 @@ func proposal(p store.Proposal, cardHeadline string) proposalJSON {
 		out.State = "dismissed"
 	}
 	return out
-}
-
-// figure is v rounded to two decimals, without trailing zeros or a dot.
-func figure(v float64) string {
-	s := strings.TrimRight(strconv.FormatFloat(v, 'f', 2, 64), "0")
-	whole, frac, _ := strings.Cut(s, ".")
-	sign := ""
-	if strings.HasPrefix(whole, "-") {
-		sign, whole = "-", whole[1:]
-	}
-	whole = sign + thousands(whole)
-	if frac == "" {
-		return whole
-	}
-	return whole + "." + frac
 }
 
 func (h *handler) board(w http.ResponseWriter, r *http.Request) {

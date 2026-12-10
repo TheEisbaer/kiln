@@ -87,8 +87,7 @@ func TestMeasures(t *testing.T) {
 		}
 		return s[i:]
 	}
-	if got, want := measures(), `"measures":{"merged":0,"interventions":0,"per_merged":null,"dropped":0,"needed_fix":0,"proposals":{"made":0,"accepted":0,"dismissed":0},`+
-		`"text":"0 merged · interventions per merged card: – · needed a follow-up fix: 0 of 0 · 0 dropped · proposals: 0 made, 0 accepted, 0 dismissed"}`; !strings.HasPrefix(got, want) {
+	if got, want := measures(), `"measures":{"merged":0,"interventions":0,"per_merged":null,"dropped":0,"needed_fix":0,"proposals":{"made":0,"accepted":0,"dismissed":0}}`; !strings.HasPrefix(got, want) {
 		t.Errorf("an empty board: %s", got)
 	}
 
@@ -105,7 +104,7 @@ func TestMeasures(t *testing.T) {
 	f.intervene(t, open, 3, false)
 
 	got := measures()
-	for _, want := range []string{`"merged":3,"interventions":`, `"dropped":1`, `"text":"3 merged · interventions per merged card:`} {
+	for _, want := range []string{`"merged":3,"interventions":`, `"dropped":1`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the measures lack %s: %s", want, got)
 		}
@@ -118,32 +117,13 @@ func TestMeasures(t *testing.T) {
 	if m.Interventions != 2 {
 		t.Errorf("merged cards carry %d interventions, want 2 (the dropped and the open card count in none)", m.Interventions)
 	}
-	if want := "3 merged · interventions per merged card: 0.67 · needed a follow-up fix: 0 of 3 · 1 dropped · proposals: 0 made, 0 accepted, 0 dismissed"; m.Text != want {
-		t.Errorf("the text %q, want %q", m.Text, want)
-	}
-}
-
-func TestFigure(t *testing.T) {
-	for v, want := range map[float64]string{0: "0", 1: "1", 0.5: "0.5", 2.0 / 3: "0.67", 10: "10", 1.25: "1.25", 1.999: "2", 1234.5: "1,234.5", 1000: "1,000"} {
-		if got := figure(v); got != want {
-			t.Errorf("figure(%v) = %q, want %q", v, got, want)
-		}
-	}
 }
 
 func TestThousands(t *testing.T) {
-	for n, want := range map[int]string{0: "0", 7: "7", 999: "999", 1000: "1,000", 1048: "1,048", 123456: "123,456", 1000000: "1,000,000", -1048: "-1,048"} {
-		if got := count(n); got != want {
-			t.Errorf("count(%d) = %q, want %q", n, got, want)
+	for digits, want := range map[string]string{"0": "0", "7": "7", "999": "999", "1000": "1,000", "1048": "1,048", "123456": "123,456", "1000000": "1,000,000"} {
+		if got := thousands(digits); got != want {
+			t.Errorf("thousands(%q) = %q, want %q", digits, got, want)
 		}
-	}
-}
-
-func TestMeasuresText(t *testing.T) {
-	got := measures(store.Measures{Merged: 1048, NeededFix: 57, Dropped: 212, Interventions: 3311}, store.ProposalCounts{Made: 1530, Accepted: 1102, Dismissed: 391}).Text
-	want := "1,048 merged · interventions per merged card: 3.16 · needed a follow-up fix: 57 of 1,048 · 212 dropped · proposals: 1,530 made, 1,102 accepted, 391 dismissed"
-	if got != want {
-		t.Errorf("the text %q, want %q", got, want)
 	}
 }
 
@@ -151,11 +131,17 @@ func TestMeasuresPage(t *testing.T) {
 	f := newFixture(t)
 	page := f.do(t, "GET", "/", "").Body.String()
 	for _, want := range []string{
-		`id="measures"`, `renderMeasures(b.measures)`, `title="Over the whole history.`, `protected paths on the Git host`,
+		`MEASURES_TITLE = "Over the whole history.`, `protected paths on the Git host`, `list.append(measuresOf(b.measures))`,
+		`"needed a follow-up fix"`, `" proposals made, "`,
 		`function interventionsText(n)`, `"1 intervention"`, `c.interventions > 0`, `id="p-interventions"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %s", want)
+		}
+	}
+	for _, not := range []string{`id="measures"`, `renderMeasures`} {
+		if strings.Contains(page, not) {
+			t.Errorf("the page still has %s", not)
 		}
 	}
 }
