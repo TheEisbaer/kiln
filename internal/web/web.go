@@ -496,6 +496,9 @@ type (
 		// SendBacks is the card's number of send-backs since its spec was
 		// approved (ADR 0054).
 		SendBacks int `json:"send_backs"`
+		// Collisions is the card's number of collisions with main since its
+		// spec was approved (ADR 0054).
+		Collisions int `json:"collisions"`
 		// Cost is what the card's ended runs cost; null with none.
 		Cost *costJSON `json:"cost"`
 		// Predecessors are the cards it names as predecessors, and
@@ -777,7 +780,7 @@ func costOf(c *store.CardCost) *costJSON {
 
 func tile(s store.Summary) tileJSON {
 	t := tileJSON{ID: s.ID, Title: title(s.Text), Repo: s.Repo, Headline: headline(title(s.Text)), Stage: s.Stage, WaitsFor: s.WaitsFor, Reason: s.Reason,
-		Dropped: s.Dropped, Merged: s.Merged, Documents: s.Kinds, SendBacks: s.SendBacks, Cost: costOf(s.Cost), Interventions: s.Interventions, Fixes: s.Fixes, WorkItem: s.WorkItem,
+		Dropped: s.Dropped, Merged: s.Merged, Documents: s.Kinds, SendBacks: s.SendBacks, Collisions: s.Collisions, Cost: costOf(s.Cost), Interventions: s.Interventions, Fixes: s.Fixes, WorkItem: s.WorkItem,
 		Since: started(s.Since)}
 	if t.Documents == nil {
 		t.Documents = []string{}

@@ -251,7 +251,8 @@ func (c Config) model(s store.Stage) string {
 }
 
 // modelOf is the model of the run that starts for the card: for an implement
-// card that was sent back, run.SentBackModel (ADR 0030, rule 3); for another
+// card that was sent back, run.SentBackModel (ADR 0030, rule 3); a collision
+// is no send-back, so a card with collisions only keeps its spec's model; for another
 // implement card the model its approved spec names, if it names one of
 // run.ImplementModels, else the stage's flag. It is kept in the run's row, so
 // a run in flight keeps it.

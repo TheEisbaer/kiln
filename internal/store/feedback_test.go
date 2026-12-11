@@ -230,7 +230,7 @@ func TestMigrateV17(t *testing.T) {
 	if _, err := s.DecideWith(without, Publish, "", Options{Publishing: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`ALTER TABLE publishes DROP COLUMN feedback_since; DROP TABLE corrections; ALTER TABLE cards DROP COLUMN origin; ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 17`); err != nil {
+	if _, err := s.db.Exec(`ALTER TABLE publishes DROP COLUMN feedback_since; DROP TABLE corrections; ALTER TABLE cards DROP COLUMN origin; ALTER TABLE cards DROP COLUMN collisions; ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 17`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

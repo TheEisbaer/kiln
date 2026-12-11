@@ -247,16 +247,16 @@ func TestNewerStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("PRAGMA user_version = 22"); err != nil {
+	if _, err := db.Exec("PRAGMA user_version = 23"); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
 
 	_, err = Open(path)
 	if err == nil {
-		t.Fatal("a store of version 22 was opened")
+		t.Fatal("a store of version 23 was opened")
 	}
-	if msg := err.Error(); !strings.Contains(msg, "version 22") || !strings.Contains(msg, "version 21") {
+	if msg := err.Error(); !strings.Contains(msg, "version 23") || !strings.Contains(msg, "version 22") {
 		t.Errorf("the message %q does not name both versions", msg)
 	}
 
@@ -272,7 +272,7 @@ func TestNewerStore(t *testing.T) {
 	if err := db.QueryRow("SELECT count(*) FROM sqlite_master").Scan(&tables); err != nil {
 		t.Fatal(err)
 	}
-	if v != 22 || tables != 0 {
+	if v != 23 || tables != 0 {
 		t.Errorf("after the refusal: version %d with %d tables, want 22 and 0", v, tables)
 	}
 }
@@ -765,6 +765,11 @@ func withoutProposal(line string, migrated bool) string {
 }
 
 func withoutSince(line string, migrated bool) string {
+	// A card's row, past the column collisions, which version 22 added, 0 on
+	// every card that was there.
+	if parts := strings.Split(line, " | "); migrated && len(parts) == 11 && parts[7] == KilnRepo && parts[9] == "<nil>" && parts[10] == "0" {
+		line = strings.Join(parts[:10], " | ")
+	}
 	// A card's row, past the column origin, which version 20 added, NULL on
 	// every card that was there.
 	if parts := strings.Split(line, " | "); migrated && len(parts) == 10 && parts[7] == KilnRepo && parts[9] == "<nil>" {
@@ -1203,8 +1208,8 @@ func userVersion(t *testing.T, s *Store) int {
 func TestMigrate(t *testing.T) {
 	path := makeV1(t)
 	s := reopen(t, path)
-	if v := userVersion(t, s); v != version || version != 21 {
-		t.Fatalf("the store is version %d after Open, want 21", v)
+	if v := userVersion(t, s); v != version || version != 22 {
+		t.Fatalf("the store is version %d after Open, want 22", v)
 	}
 	// What version 1 held is still there, and has no run or reason, and no
 	// send-back.
@@ -1280,7 +1285,7 @@ ALTER TABLE cards DROP COLUMN fixes;
 ALTER TABLE cards DROP COLUMN work_item;
 ALTER TABLE cards DROP COLUMN repo;
 ALTER TABLE publishes DROP COLUMN feedback_since; DROP TABLE corrections;
-ALTER TABLE cards DROP COLUMN origin; ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 9`); err != nil {
+ALTER TABLE cards DROP COLUMN origin; ALTER TABLE cards DROP COLUMN collisions; ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 9`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -2027,6 +2032,139 @@ func TestSendBack(t *testing.T) {
 	})
 }
 
+func setCollisions(t *testing.T, s *Store, card int64, n int) {
+	t.Helper()
+	if _, err := s.db.Exec(`UPDATE cards SET collisions = ? WHERE id = ?`, n, card); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCollision(t *testing.T) {
+	setup := func(t *testing.T, n int) *Store {
+		s := open(t)
+		mustCreate(t, s, "a card")
+		if _, err := s.Move(1, atHost, CauseDeveloper); err != nil {
+			t.Fatal(err)
+		}
+		setCollisions(t, s, 1, n)
+		return s
+	}
+	t.Run("a collision", func(t *testing.T) {
+		s := setup(t, 0)
+		card, err := s.MoveCollided(1, atHost, State{Implement, Run}, "main moved; collision 1 of 3")
+		if err != nil || card.State != (State{Implement, Run}) || card.Collisions != 1 || card.SendBacks != 0 {
+			t.Fatalf("MoveCollided: %+v, %v", card, err)
+		}
+		if h := mustHistory(t, s, 1); h[len(h)-1].Cause != CauseRule || h[len(h)-1].Reason != "main moved; collision 1 of 3" {
+			t.Errorf("the entry is %+v", h[len(h)-1])
+		}
+		if _, err := s.MoveCollided(1, atHost, State{Implement, Run}, "main moved"); !errors.Is(err, ErrRefused) {
+			t.Errorf("a repeat: %v", err)
+		}
+		if c, _ := s.Card(1); c.Collisions != 1 || c.SendBacks != 0 {
+			t.Errorf("after the repeat the card is %+v", c)
+		}
+	})
+	t.Run("refused at three", func(t *testing.T) {
+		s := setup(t, 3)
+		before := mustHistory(t, s, 1)
+		if _, err := s.MoveCollided(1, atHost, State{Implement, Run}, "main moved"); !errors.Is(err, ErrRefused) {
+			t.Fatalf("a fourth collision to a run: %v, want ErrRefused", err)
+		}
+		c, _ := s.Card(1)
+		if c.State != atHost || c.Collisions != 3 || c.SendBacks != 0 || !reflect.DeepEqual(mustHistory(t, s, 1), before) {
+			t.Errorf("something was written: %+v", c)
+		}
+	})
+	t.Run("a stop at three is counted", func(t *testing.T) {
+		s := setup(t, 3)
+		card, err := s.MoveCollided(1, atHost, State{Implement, Developer}, "main moved; waits for you")
+		if err != nil || card.State != (State{Implement, Developer}) || card.Collisions != 4 {
+			t.Fatalf("the stop: %+v, %v", card, err)
+		}
+		c, _ := s.Card(1)
+		h := mustHistory(t, s, 1)
+		if c.Collisions != 4 || h[len(h)-1].Reason != "main moved; waits for you" {
+			t.Errorf("read back: %+v, last entry %+v", c, h[len(h)-1])
+		}
+	})
+	t.Run("the developer's moves leave it", func(t *testing.T) {
+		s := setup(t, 3)
+		if _, err := s.MoveCollided(1, atHost, State{Implement, Developer}, "main moved; waits for you"); err != nil {
+			t.Fatal(err)
+		}
+		card, err := s.Decide(1, Again, "")
+		if err != nil || card.State != (State{Implement, Run}) || card.Collisions != 4 {
+			t.Errorf("again: %+v, %v", card, err)
+		}
+		if c, _ := s.Card(1); c.Collisions != 4 {
+			t.Errorf("the card is %+v", c)
+		}
+	})
+	t.Run("approval starts both again", func(t *testing.T) {
+		s := setup(t, 3)
+		setSendBacks(t, s, 1, 2)
+		if _, err := s.MoveCollided(1, atHost, State{Implement, Developer}, "main moved; waits for you"); err != nil {
+			t.Fatal(err)
+		}
+		card, err := s.Decide(1, ToSpec, "")
+		if err != nil || card.SendBacks != 2 || card.Collisions != 4 {
+			t.Fatalf("to-spec: %+v, %v", card, err)
+		}
+		mustAddRun(t, s, theRun(1, "r2"))
+		if _, err := s.EndRun("r2", Finished, "a new spec", State{Spec, Approval}, Cost{}, specDoc("the new spec")); err != nil {
+			t.Fatal(err)
+		}
+		card, err = s.Decide(1, Approve, "")
+		if err != nil || card.SendBacks != 0 || card.Collisions != 0 {
+			t.Errorf("the approval: %+v, %v", card, err)
+		}
+		if c, _ := s.Card(1); c.SendBacks != 0 || c.Collisions != 0 {
+			t.Errorf("after the approval the card is %+v", c)
+		}
+	})
+}
+
+func TestMigrateV21(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "store.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustCreate(t, s, "a card")
+	setSendBacks(t, s, 1, 2)
+	if _, err := s.db.Exec(`ALTER TABLE cards DROP COLUMN collisions; PRAGMA user_version = 21`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	before := dump(t, path)
+
+	func() {
+		defer func() { afterMigration = nil }()
+		afterMigration = func() { panic("killed") }
+		defer func() {
+			if r := recover(); r == nil {
+				t.Error("the move forward was not stopped")
+			}
+		}()
+		Open(path)
+	}()
+	if got := dump(t, path); got != before || !strings.HasPrefix(got, "version 21\n") {
+		t.Fatalf("after a kill the store is\n%s\nwas\n%s", got, before)
+	}
+
+	s = reopen(t, path)
+	if v := userVersion(t, s); v != 22 {
+		t.Fatalf("the store is version %d, want 22", v)
+	}
+	if c, err := s.Card(1); err != nil || c.SendBacks != 2 || c.Collisions != 0 {
+		t.Errorf("the card is %+v, %v", c, err)
+	}
+	if got, want := shape(t, s), shape(t, open(t)); !reflect.DeepEqual(got, want) {
+		t.Errorf("a migrated store differs from a new one:\n%v\n%v", got, want)
+	}
+}
+
 // TestCopyAndClose copies the store and closes it: the copy opens and holds
 // the cards, every write afterwards fails as closed, and a write that races
 // with the copy is either in both files or in neither. A target that exists
@@ -2152,7 +2290,7 @@ func TestMigrateV18(t *testing.T) {
 	mustDecide(c3.ID, ToSpec, "")
 
 	// Back to version 18: no table.
-	if _, err := s.db.Exec(`ALTER TABLE cards DROP COLUMN origin; DROP TABLE corrections; ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 18`); err != nil {
+	if _, err := s.db.Exec(`ALTER TABLE cards DROP COLUMN origin; DROP TABLE corrections; ALTER TABLE cards DROP COLUMN collisions; ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 18`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -2173,8 +2311,8 @@ func TestMigrateV18(t *testing.T) {
 	}
 
 	s = reopen(t, path)
-	if v := userVersion(t, s); v != 21 {
-		t.Fatalf("the store is version %d, want 21", v)
+	if v := userVersion(t, s); v != 22 {
+		t.Fatalf("the store is version %d, want 22", v)
 	}
 	got, err := s.Corrections(c1.ID)
 	want := []Correction{
@@ -2258,7 +2396,7 @@ func TestMigrateV20(t *testing.T) {
 	if _, err := s.TurnMergingOff("the update failed", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 20`); err != nil {
+	if _, err := s.db.Exec(`ALTER TABLE cards DROP COLUMN collisions; ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 20`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -2279,8 +2417,8 @@ func TestMigrateV20(t *testing.T) {
 	}
 
 	s = reopen(t, path)
-	if v := userVersion(t, s); v != 21 {
-		t.Fatalf("the store is version %d, want 21", v)
+	if v := userVersion(t, s); v != 22 {
+		t.Fatalf("the store is version %d, want 22", v)
 	}
 	h := mustInstanceHistory(t, s)
 	if len(h) != 2 || !h[0].DeveloperPaused.IsZero() || !h[1].DeveloperPaused.IsZero() {

@@ -690,16 +690,19 @@ func (c *core) publishFailed(card store.Card, reason string) error {
 
 // toImplement sends a card at the Git host back to implement, because main
 // moved and the change no longer applies to it, with the files that collide.
-// It counts as a send-back (ADR 0054, rule 3): a card sent back twice already
-// waits in implement for the developer instead of a run.
+// It counts as a collision, not a send-back (ADR 0054, as the developer
+// decided on 2026-12-11): a card that collided three times already waits in
+// implement for the developer instead of a run.
 func (c *core) toImplement(card store.Card, files []string) error {
-	reason := run.Printable(conflictReason + ": " + fileNames(files))
+	reason := run.Printable(fmt.Sprintf("%s: %s; implement runs again by the rule, collision %d of %d",
+		conflictReason, fileNames(files), card.Collisions+1, store.MaxCollisions))
 	to := implementWaits
-	if card.SendBacks >= store.MaxSendBacks {
+	if card.Collisions >= store.MaxCollisions {
 		to = implementNeedsYou
-		reason = run.Printable(conflictReason + ": " + fileNames(files) + "; the card was sent back twice already, so it waits for you")
+		reason = run.Printable(fmt.Sprintf("%s: %s; the card collided with main %d times already, so it waits for you",
+			conflictReason, fileNames(files), store.MaxCollisions))
 	}
-	if _, err := c.store.MoveSentBack(card.ID, atHost, to, reason); err != nil {
+	if _, err := c.store.MoveCollided(card.ID, atHost, to, reason); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.out, "card %d: %s\n", card.ID, run.Printable(reason))

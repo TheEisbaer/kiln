@@ -1334,6 +1334,15 @@ function roundOf(c) {
   return el("span", "round", n <= 2 ? "round " + (n + 1) + " of 3" : "sent back " + n + " times");
 }
 
+// collisionsOf is the label of a card in implement or review that collided
+// with main: the collision it is at, of the three the rule makes into rounds,
+// or past them, how often; null for a card with none.
+function collisionsOf(c) {
+  const n = c.collisions;
+  if (!n || (c.stage !== "implement" && c.stage !== "review")) return null;
+  return el("span", "round", n <= 3 ? "collision " + n + " of 3" : "collided " + n + " times");
+}
+
 function tickClocks() {
   for (const e of document.querySelectorAll(".elapsed[data-since]")) e.textContent = duration(sinceNow(e.dataset.since));
   for (const e of document.querySelectorAll(".t-state .when[data-since]")) e.textContent = duration(sinceNow(e.dataset.since));
@@ -1658,6 +1667,8 @@ function tileOf(c) {
   }
   const round = roundOf(c);
   if (round) foot.append(round);
+  const collided = collisionsOf(c);
+  if (collided) foot.append(collided);
   if (c.documents.length) {
     const d = el("span", "docs");
     d.title = c.documents.join(", ");
@@ -2414,7 +2425,7 @@ function renderCard(c) {
   part("tabs", [tabsOf(c), feedbackOf(c).length, !!c.run], () => renderTabs(c));
   part("facts", [c.cost && c.cost.label, c.interventions, c.repo, manyRepos, c.predecessors, c.queued_for, c.fixes, c.fixed_by, c.work_item, c.origin, c.later], () => renderFacts(c));
   const last = c.history[c.history.length - 1];
-  part("state", [c.stage, c.waits_for, c.reason, c.run, c.dropped, c.note, c.publishing, c.pull_request, c.merged, c.send_backs, c.queued_for, last && last.note], () => {
+  part("state", [c.stage, c.waits_for, c.reason, c.run, c.dropped, c.note, c.publishing, c.pull_request, c.merged, c.send_backs, c.collisions, c.queued_for, last && last.note], () => {
     const box = $("p-state");
     const st = stateOf(c);
     box.className = "cv-state" + (st.cls ? " " + st.cls : "");
@@ -2429,6 +2440,8 @@ function renderCard(c) {
     }
     const round = roundOf(c);
     if (round) line.append(el("span", "sec", SEP + round.textContent));
+    const collided = collisionsOf(c);
+    if (collided) line.append(el("span", "sec", SEP + collided.textContent));
     words.append(line);
     const why = stateWhy(c, last);
     if (why) words.append(why);

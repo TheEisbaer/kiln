@@ -253,8 +253,8 @@ func TestCheckFailedToImplement(t *testing.T) {
 	}
 	run := fmt.Sprintf("%s-1-4", p.instance)
 	p.look(t, func(s *store.Store) {
-		if c, _ := s.Card(card); c.SendBacks != 1 {
-			t.Errorf("the card has %d send-backs, want 1", c.SendBacks)
+		if c, _ := s.Card(card); c.SendBacks != 1 || c.Collisions != 0 {
+			t.Errorf("the card has %d send-backs and %d collisions, want 1 and 0", c.SendBacks, c.Collisions)
 		}
 		if r, err := s.Run(run); err != nil || r.Model != "claude-opus-5-5" || r.Commit != tip {
 			t.Errorf("the implement run is %+v (%v), want it on claude-opus-5-5 from %s", r, err, tip)

@@ -164,6 +164,10 @@ _Avoid_: Remark, comment, issue, nit
 Review returning a card to implement because of a finding.
 _Avoid_: Rejection, revision, bounce
 
+**Collision**:
+Main having moved under a card so that its change no longer merges onto main, which returns the card to implement by the rule; counted on the card apart from its send-backs.
+_Avoid_: Merge failure, conflict send-back
+
 **Save**:
 Putting a card's work on that card's branch in the instance's own copy of the target repo, after every implement round.
 _Avoid_: Checkpoint, commit, snapshot

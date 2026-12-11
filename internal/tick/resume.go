@@ -11,7 +11,8 @@ import (
 
 // maxResumedSendBacks is the number of send-backs from which an implement run
 // starts fresh rather than resume: a session holds two failed attempts at
-// most (ADR 0053, rule 4).
+// most (ADR 0053, rule 4). Collisions do not count: a collision round is no
+// failed attempt.
 const maxResumedSendBacks = 3
 
 // choice is what the tick decided for an implement or a spec run: the session
