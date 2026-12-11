@@ -25,9 +25,10 @@ const uiStep = "the page in Chromium and WebKit with the fixtures"
 
 // The screenshots: every fixture of internal/web/testdata/ui, in each engine,
 // scheme and width, and for each fixture that has a card its inspector, each
-// of its tabs, a sheet and an alert.
+// of its tabs, a sheet and an alert; a card with a run in flight has no move,
+// so it has no sheet and no alert.
 var (
-	uiFixtureNames = []string{"normal", "worst", "empty"}
+	uiFixtureNames = []string{"normal", "worst", "empty", "flight"}
 	uiEngines      = []string{"chromium", "webkit"}
 	uiSchemes      = []string{"light", "dark"}
 	uiWidths       = []string{"1440", "1024", "800"}
@@ -37,12 +38,14 @@ var (
 const uiTimeout = 5 * time.Minute
 
 // uiFixture is a fixture as the fixture server serves it: its board answer,
-// and its card answers by ID; tabs are the inspector's tabs of its card.
+// and its card answers by ID; tabs are the inspector's tabs of its card, and
+// flight says that the card has a run in flight.
 type uiFixture struct {
-	name  string
-	board []byte
-	cards map[string][]byte
-	tabs  []string
+	name   string
+	board  []byte
+	cards  map[string][]byte
+	tabs   []string
+	flight bool
 }
 
 // card is the ID of the fixture's card, "" for none.
@@ -81,6 +84,13 @@ func readUIFixture(dir, name string) (uiFixture, error) {
 		if f.tabs, err = uiTabs(f.cards[id]); err != nil {
 			return f, fmt.Errorf("fixture %s: card %s: %w", name, id, err)
 		}
+		var c struct {
+			Run json.RawMessage `json:"run"`
+		}
+		if err := json.Unmarshal(f.cards[id], &c); err != nil {
+			return f, fmt.Errorf("fixture %s: card %s: %w", name, id, err)
+		}
+		f.flight = len(c.Run) > 0 && string(c.Run) != "null"
 	}
 	return f, nil
 }
@@ -185,7 +195,7 @@ func uiServer(page []byte, policy string, f uiFixture) http.Handler {
 // uiShotNames are the files the screenshot script writes for the fixtures:
 // per engine, scheme and width the Inbox and the board, and for a fixture
 // with a card its inspector, each of its tabs (<…>-card-<tab>.png), a sheet
-// and an alert; and, per fixture, engine and scheme, the board at 2,000
+// and an alert, the last two not for a card with a run in flight; and, per fixture, engine and scheme, the board at 2,000
 // pixels (<…>-2000-board.png), taken in the context of 1440.
 func uiShotNames(fixtures []uiFixture) []string {
 	var names []string
@@ -201,7 +211,9 @@ func uiShotNames(fixtures []uiFixture) []string {
 						for _, tab := range f.tabs {
 							names = append(names, base+"-card-"+tab+".png")
 						}
-						names = append(names, base+"-card-sheet.png", base+"-card-alert.png")
+						if !f.flight {
+							names = append(names, base+"-card-sheet.png", base+"-card-alert.png")
+						}
 					}
 				}
 			}

@@ -1,0 +1,23 @@
+{
+"instance":"developers-macbook-pro-m5-max-studio-instance",
+"build":"",
+"version":"9b1e4c7a2d5f8e0b3a6c9d2f5e8b1a4c7d0e3f6a",
+"repo":"/Users/developer-with-a-rather-long-name/src/github.com/developer-with-a-rather-long-name/kiln",
+"repos":[
+{"name":"kiln","copy":"/Users/developer-with-a-rather-long-name/src/github.com/developer-with-a-rather-long-name/kiln","limit":10,"in_progress":9},
+{"name":"an-extremely-long-repository-name-for-the-worst-case-of-the-board","copy":"/Users/developer-with-a-rather-long-name/src/dev.azure.com/an-organisation-with-a-long-name/an-extremely-long-repository-name-for-the-worst-case-of-the-board","limit":5,"in_progress":6}
+],
+"instance_limit":{"limit":16,"in_progress":14},
+"models":{"spec":"claude-opus-5-5","implement":"claude-sonnet-5-5","review":"claude-opus-5-5","sent_back":"claude-opus-5-5"},
+"runs":1,
+"now":"2026-12-08T10:00:00Z",
+"paused":"",
+"pause":{"by":"","since":null,"moves":[{"action":"pause","note":"none"}]},
+"merging_off":null,
+"update_not_built":null,
+"cards":[
+{"id":2025,"title":"実行中の表示 · הרצה פעילה 🚀 Show a run in flight in the card's page","repo":"an-extremely-long-repository-name-for-the-worst-case-of-the-board","headline":"実行中の表示 · הרצה פעילה 🚀 Show a run in flight in the card's page","stage":"implement","waits_for":"run","reason":"","dropped":false,"merged":false,"run":{"id":"developers-macbook-pro-m5-max-studio-instance-2025-2","model":"claude-opus-5-5","since":"2026-12-07T07:58:00Z"},"documents":["spec"],"send_backs":0,"cost":{"total":{"usd":1234.56,"runs":1,"unknown":0},"spec":{"usd":1234.56,"runs":1,"unknown":0},"implement":{"usd":0,"runs":0,"unknown":0},"review":{"usd":0,"runs":0,"unknown":0},"text":"$1,234.56","label":"Claude Code's estimate: $1,234.56 (spec $1,234.56)"},"predecessors":[],"queued_for":[],"interventions":0,"fixes":0,"work_item":0,"since":"2026-12-07T07:58:00Z"}
+],
+"proposals":[],
+"measures":{"merged":1048,"interventions":3311,"per_merged":3.1593511450381677,"dropped":212,"needed_fix":57,"proposals":{"made":1530,"accepted":1102,"dismissed":391}}
+}
