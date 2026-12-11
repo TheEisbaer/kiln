@@ -15,7 +15,7 @@ import (
 
 // uiFixtures are the page's fixtures in testdata/ui, which go run ./check ui
 // serves, and the number of card answers each has.
-var uiFixtures = map[string]int{"normal": 1, "worst": 1, "empty": 0}
+var uiFixtures = map[string]int{"normal": 1, "worst": 1, "empty": 0, "flight": 1}
 
 // decodeStrict decodes a fixture's file into v with no unknown field, and
 // fails unless v encodes back to the same JSON value: a field the file lacks

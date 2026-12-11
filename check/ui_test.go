@@ -141,8 +141,8 @@ func TestUIShots(t *testing.T) {
 		fixtures = append(fixtures, f)
 	}
 	names := uiShotNames(fixtures)
-	if len(names) != 252 {
-		t.Fatalf("%d names, want 252", len(names))
+	if len(names) != 328 {
+		t.Fatalf("%d names, want 328", len(names))
 	}
 	argsFile := filepath.Join(t.TempDir(), "args")
 	t.Setenv("UI_ARGS", argsFile)
@@ -163,7 +163,7 @@ func TestUIShots(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := "252 screenshots in " + dir; !strings.Contains(out, want) {
+		if want := "328 screenshots in " + dir; !strings.Contains(out, want) {
 			t.Errorf("the output lacks %q:\n%s", want, out)
 		}
 		args, err := os.ReadFile(argsFile)
@@ -171,10 +171,10 @@ func TestUIShots(t *testing.T) {
 			t.Fatal(err)
 		}
 		lines := strings.Split(strings.TrimSpace(string(args)), "\n")
-		if len(lines) != 5 || lines[0] != filepath.Join("..", "check", "ui", "shots.js") || lines[1] != dir {
+		if len(lines) != 6 || lines[0] != filepath.Join("..", "check", "ui", "shots.js") || lines[1] != dir {
 			t.Fatalf("node's arguments are %q", lines)
 		}
-		for i, want := range []string{"normal=http://127.0.0.1:*=35=overview,documents,runs", "worst=http://127.0.0.1:*=2018=overview,comments,documents,change,runs", "empty=http://127.0.0.1:*"} {
+		for i, want := range []string{"normal=http://127.0.0.1:*=35=overview,documents,runs", "worst=http://127.0.0.1:*=2018=overview,comments,documents,change,runs", "empty=http://127.0.0.1:*", "flight=http://127.0.0.1:*=2025=overview,documents,runs"} {
 			if ok, _ := filepath.Match(want, lines[2+i]); !ok {
 				t.Errorf("node's argument %q does not match %q", lines[2+i], want)
 			}
@@ -183,7 +183,7 @@ func TestUIShots(t *testing.T) {
 
 	t.Run("a file missing", func(t *testing.T) {
 		_, _, err := shots(t, "empty-webkit-dark-800.png", "")
-		if err == nil || !strings.Contains(err.Error(), "1 of 252 screenshots are missing") || !strings.Contains(err.Error(), "\nempty-webkit-dark-800.png") {
+		if err == nil || !strings.Contains(err.Error(), "1 of 328 screenshots are missing") || !strings.Contains(err.Error(), "\nempty-webkit-dark-800.png") {
 			t.Errorf("the error is %v, want empty-webkit-dark-800.png named as missing", err)
 		}
 	})
@@ -296,6 +296,7 @@ func TestUITabs(t *testing.T) {
 	for name, want := range map[string]string{
 		"normal": "overview,documents,runs",
 		"worst":  "overview,comments,documents,change,runs",
+		"flight": "overview,documents,runs",
 	} {
 		f, err := readUIFixture(filepath.Join("..", "internal", "web", "testdata", "ui", name), name)
 		if err != nil {

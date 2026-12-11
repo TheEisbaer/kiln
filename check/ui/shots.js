@@ -23,7 +23,11 @@
 // kind whose width changes on the click breaks rule 7. Then it clicks the
 // inspector's first move that opens a sheet and writes <…>-card-sheet.png, presses Escape,
 // clicks the move that opens an alert (Drop) and writes <…>-card-alert.png,
-// clicks the alert's Cancel, and presses Escape again. The card fails when
+// clicks the alert's Cancel, and presses Escape again. A card with a run in flight has no
+// move: it takes no sheet and no alert, fails when the inspector shows a move, and on its
+// Runs tab, after the tab's shot, flightChecks fails when the block "The run in flight" is
+// missing or wrong, the tab lacks its label "Run" or its dot, or the log lacks the answer's
+// activity; only the last Escape follows. The card fails when
 // the inspector overlaps the content at 1440, or does not at a narrower
 // width; when the card, a sheet or an alert has more than one filled accent
 // button; when Escape on the sheet closes more than the sheet, or Cancel more
@@ -218,9 +222,10 @@ function stripState(page) {
 }
 
 // tabShots clicks each of the card's tabs and writes <base>-card-<tab>.png,
-// measuring each, then tries the arrow key; with the strip hidden, Overview
+// measuring each, then tries the arrow key (flight is the card's answer when it
+// has a run in flight, else null); with the strip hidden, Overview
 // alone is shot as it is.
-async function tabShots(page, dir, base, label, want, say) {
+async function tabShots(page, dir, base, label, want, say, flight) {
   let st = await stripState(page);
   const got = st.shown ? st.tabs : ["overview"];
   if (got.join(",") !== want.join(",")) {
@@ -250,6 +255,7 @@ async function tabShots(page, dir, base, label, want, say) {
     console.log("shot " + base + "-card-" + tab + ".png");
     await measured(page, tabLabel);
     if (tab === "documents") await kindClicks(page, tabLabel, say);
+    if (tab === "runs" && flight) await flightChecks(page, flight, say);
   }
   if (want.length >= 2) {
     const first = '#inspector .cv-tabs [data-tab="' + want[0] + '"]';
@@ -264,6 +270,82 @@ async function tabShots(page, dir, base, label, want, say) {
     await frames(page, label + ": back on " + want[0]);
   }
   return shots;
+}
+
+// flightChecks judges, on the Runs tab of a card with a run in flight, the
+// block "The run in flight" and its marks: the elapsed time, the head's pulse
+// dot, "Working" and the run's ID and model in that order, the dot drawn, the
+// three not on one another, the ID inside the head and the pane, the log with
+// the answer's activity, and the tab's label "Run" with its dot. answer is the
+// card's answer.
+async function flightChecks(page, answer, say) {
+  const run = answer.run;
+  const got = await page.evaluate(() => {
+    const box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+    const section = [...document.querySelectorAll("#p-live .section")].find((s) => {
+      const h = s.querySelector("h2");
+      return h && h.textContent.startsWith("The run in flight");
+    });
+    const tab = document.getElementById("p-tab-runs");
+    const tabDot = tab ? getComputedStyle(tab, "::before") : null;
+    const log = document.getElementById("p-log");
+    const elapsed = section && section.querySelector("h2 .elapsed");
+    const out = {
+      section: !!section,
+      elapsed: elapsed ? elapsed.textContent : "",
+      tab: tab ? { text: tab.textContent.trim(), live: tab.classList.contains("live"), content: tabDot.content, width: parseFloat(tabDot.width) || 0 } : null,
+      log: log ? { items: log.querySelectorAll("li").length, waiting: log.querySelectorAll("li.waiting").length } : null,
+    };
+    const head = section && section.querySelector(".live-head");
+    if (head) {
+      const kids = [...head.children];
+      const dot = kids[0] ? getComputedStyle(kids[0], "::before") : null;
+      const inspector = document.getElementById("inspector");
+      const mono = kids[2];
+      out.head = {
+        kids: kids.map((k) => ({ cls: k.className, text: k.textContent })),
+        boxes: kids.map(box),
+        head: box(head),
+        dot: dot ? { content: dot.content, background: dot.backgroundColor } : null,
+        cut: !!mono && mono.scrollWidth > mono.clientWidth + 1,
+        pane: inspector.getBoundingClientRect().left + inspector.clientLeft + inspector.clientWidth,
+      };
+    }
+    return out;
+  });
+  if (!got.section) { say('the Runs tab has no block "The run in flight"'); return; }
+  if (run.since && !got.elapsed) say('the block "The run in flight" has no elapsed time');
+  const h = got.head;
+  if (!h) say('the block "The run in flight" has no head (.live-head)');
+  else {
+    const want = [["pulse", ""], ["", "Working"], ["mono", run.id + " · " + run.model]];
+    const ok = h.kids.length === 3 && want.every(([cls, text], i) => h.kids[i].cls === cls && (!text || h.kids[i].text === text));
+    if (!ok) say("the head of the run in flight holds " + JSON.stringify(h.kids) + ', want the pulse dot, "Working" and the run\'s ID and model');
+    else {
+      const [dot, working, id] = h.boxes;
+      // Only the alpha counts: rgba(r, g, b, a), or rgb(r g b / a).
+      const alpha = /^rgba?\([^,)\/]+,[^,)\/]+,[^,)\/]+,\s*([\d.]+%?)\s*\)$/.exec(h.dot.background) || /\/\s*([\d.]+%?)\s*\)$/.exec(h.dot.background);
+      const clear = h.dot.background === "transparent" || (!!alpha && parseFloat(alpha[1]) === 0);
+      if (Math.abs(dot.width - 8) > 0.5 || Math.abs(dot.height - 8) > 0.5 || h.dot.content === "none" || clear) {
+        say("the pulse dot is missing: its box is " + dot.width.toFixed(1) + " × " + dot.height.toFixed(1) + " px, its ::before has content " + h.dot.content + " and background " + h.dot.background);
+      }
+      const over = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+      if (over(dot, working)) say('the pulse dot overlaps "Working"');
+      if (over(working, id)) say('"Working" overlaps the run\'s ID');
+      if (over(dot, id)) say("the pulse dot overlaps the run's ID");
+      if (h.cut) say("the run's ID is cut: it is wider than its box");
+      if (h.boxes.some((b) => b.right > h.head.right + 0.5)) say("the run's head has a child that ends past the head");
+      if (h.head.right > h.pane + 0.5) say("the run's head ends past the pane: " + h.head.right.toFixed(1) + " px, the pane's " + h.pane.toFixed(1));
+    }
+  }
+  const lines = answer.activity.length;
+  if (!got.log) say("the run in flight has no log (#p-log)");
+  else if (!lines && (got.log.items !== 1 || got.log.waiting !== 1)) say('the log holds ' + got.log.items + ' lines with no activity, want one "Nothing yet"');
+  else if (lines && got.log.items !== Math.min(lines, 200)) say("the log holds " + got.log.items + " lines, the answer's activity " + lines);
+  else if (lines && got.log.waiting) say('the log shows "Nothing yet" with ' + lines + " lines of activity");
+  if (!got.tab || got.tab.text !== "Run" || !got.tab.live || got.tab.content === "none" || got.tab.width === 0) {
+    say('the Runs tab does not read "Run" with its dot: ' + JSON.stringify(got.tab));
+  }
 }
 
 // kindState is the Documents' control: its kinds with their widths, which
@@ -705,7 +787,8 @@ async function main() {
                 label += " card " + f.card;
                 const card = answerOf(page, "/api/cards/" + f.card);
                 await page.evaluate((id) => { location.hash = "card-" + id; }, f.card);
-                await within(card, label + ": the card's answer");
+                const answer = await (await within(card, label + ": the card's answer")).json();
+                const flight = answer.run ? answer : null;
                 await frames(page, label + ": the card drawn");
                 if (await offline(page)) say("the page shows itself offline: drawing the card failed");
                 await page.screenshot({ path: path.join(dir, base + "-card.png"), timeout: WAIT });
@@ -714,14 +797,20 @@ async function main() {
                 await measured(page, label);
                 await cardChecks(page, width, say);
                 await lookChecks(page, say);
-                shots += await tabShots(page, dir, base, label, f.tabs, say);
+                shots += await tabShots(page, dir, base, label, f.tabs, say, flight);
+
+                if (flight) {
+                  const moves = await page.$$("#p-moves button");
+                  if (moves.length) say("the card has a run in flight and " + moves.length + " moves");
+                }
 
                 // The first move that opens a sheet, closed by Escape: the
                 // sheet closes alone, and the inspector stays.
                 const sheetLabel = label + " sheet";
                 const sheetMove = await page.$('#inspector .cv-acts [data-opens="sheet"]');
                 let inspectorOpen = true;
-                if (!sheetMove) say("the card has no move that opens a sheet");
+                if (flight) { /* a run in flight has no move */ }
+                else if (!sheetMove) say("the card has no move that opens a sheet");
                 else {
                   await within(sheetMove.click({ timeout: WAIT }), sheetLabel + ": the click on the move");
                   await frames(page, sheetLabel + ": the sheet drawn");
@@ -743,8 +832,8 @@ async function main() {
                 // Drop's alert, closed by Cancel; with the inspector closed
                 // already, the steps after are not tried.
                 const alertLabel = label + " alert";
-                const alertMove = inspectorOpen && await page.$('#inspector .cv-acts [data-opens="alert"]');
-                if (!inspectorOpen) { /* said above */ }
+                const alertMove = inspectorOpen && !flight && await page.$('#inspector .cv-acts [data-opens="alert"]');
+                if (!inspectorOpen || flight) { /* said above, or no move */ }
                 else if (!alertMove) say("the card has no move that opens an alert");
                 else {
                   await within(alertMove.click({ timeout: WAIT }), alertLabel + ": the click on the move");
