@@ -11,7 +11,7 @@ The direction: Kiln looks and feels as native to macOS 26 and 27 as a web page c
 3. **Glass only on the floating layer:** sidebar, toolbar, popovers, sheets and dialogs. Never on content. Sheets and dialogs stay at least 80% opaque, as they carry content.
 4. **One filled accent button per card, sheet or dialog,** for its main action. Other buttons are gray; in a list of rows the main action is gray with accent text. The Inbox's count is the only accent capsule; every other count is gray.
 5. **The board's columns are wells:** a column body is a slightly darker area, and its tiles sit on it.
-6. **Motion is a macOS spring** (`--spring`), only on what moves in or out: the inspector, sheets, dialogs. Nothing that is used all day animates. With reduced motion, nothing moves.
+6. **Motion is a macOS spring** (`--spring`), only on what moves in or out: the inspector, sheets, dialogs. Nothing that is used all day animates, except a running card's bar. With reduced motion, nothing moves.
 
 ## Controls
 
