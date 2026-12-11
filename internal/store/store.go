@@ -22,7 +22,7 @@ import (
 
 // version is the version of the store's shape, kept in the file's
 // PRAGMA user_version. 0 is a file with nothing in it (ADR 0036).
-const version = 21
+const version = 22
 
 // KilnRepo is the name of the one repo of an instance started from its flags,
 // and of every card written before version 16 (ADR 0025).
@@ -86,7 +86,8 @@ var causes = map[Cause]bool{CauseDeveloper: true, CauseRun: true, CauseHost: tru
 
 // Card is a card as it is now. SendBacks is its number of send-backs since
 // its spec was approved (ADR 0054): one for every review that went back and
-// every return from the Git host because main moved.
+// every failed check on the Git host. Collisions is its number of returns to
+// implement because main moved, counted apart.
 type Card struct {
 	ID   int64
 	Text string
@@ -94,7 +95,8 @@ type Card struct {
 	// given when the card is written and never changed afterwards.
 	Repo string
 	State
-	SendBacks int
+	SendBacks  int
+	Collisions int
 	// WorkItem is the card's work item number, 0 for none. Only the approval
 	// of its spec changes it; a card is written with it, and a publish gives
 	// it to a card that has none.
@@ -110,6 +112,10 @@ type Card struct {
 // MaxSendBacks is the most send-backs the rule makes on a card; at that
 // number the card waits for the developer instead (ADR 0015, ADR 0054).
 const MaxSendBacks = 2
+
+// MaxCollisions is the most collisions the rule makes into a round; at that
+// number the card waits for the developer instead (ADR 0054).
+const MaxCollisions = 3
 
 // Entry is one change of a card: its state after the change, when, and by
 // whom. The state before it is in the card's previous entry. Run and Reason
@@ -428,6 +434,13 @@ ALTER TABLE instance ADD COLUMN developer_paused TEXT;
 ALTER TABLE instance_entries ADD COLUMN developer_paused TEXT;`)
 		return err
 	},
+	// 21 to 22: the card's number of collisions with main since its spec was
+	// approved (ADR 0054); every card that was there starts at 0, and its past
+	// collisions stay counted as send-backs.
+	func(tx *sql.Tx) error {
+		_, err := tx.Exec(`ALTER TABLE cards ADD COLUMN collisions INTEGER NOT NULL DEFAULT 0`)
+		return err
+	},
 }
 
 // pendingCorrection is a note found in the history by backfillCorrections.
@@ -642,9 +655,18 @@ func (s *Store) MoveWithReason(id int64, from, to State, cause Cause, reason str
 	return s.change(edit{id: id, next: from.only(to), cause: cause, reason: reason})
 }
 
+// MoveCollided is MoveWithReason with the cause rule for a card whose change
+// no longer merges with main: in the same transaction the card's number of
+// collisions goes up by one. A move to implement, waiting for a run, is refused
+// with ErrRefused when the number is MaxCollisions or more, and nothing is
+// written.
+func (s *Store) MoveCollided(id int64, from, to State, reason string) (Card, error) {
+	return s.change(edit{id: id, next: from.only(to), cause: CauseRule, reason: reason, collision: true})
+}
+
 // MoveSentBack is MoveWithReason with the cause rule for a send-back that is
-// not a review's, such as a card at the Git host whose change no longer
-// applies: in the same transaction the card's number of send-backs goes up by
+// not a review's and not a failed check; no step of the tick makes one today.
+// In the same transaction the card's number of send-backs goes up by
 // one. A move to implement, waiting for a run, is refused with ErrRefused when
 // the number is MaxSendBacks or more, and nothing is written.
 func (s *Store) MoveSentBack(id int64, from, to State, reason string) (Card, error) {
@@ -742,7 +764,11 @@ type edit struct {
 	// card that would end in implement, waiting for a run, at MaxSendBacks or
 	// more; approved sets the number to 0 (ADR 0054).
 	sendBack bool
-	approved bool
+	// collision raises the card's number of collisions by one, and refuses a
+	// card that would end in implement, waiting for a run, at MaxCollisions or
+	// more; approved sets both numbers to 0 (ADR 0054).
+	collision bool
+	approved  bool
 	// mark sets the card's publication's feedback_since to the change's
 	// time, in the same transaction (the developer's to-host, ADR 0028).
 	mark bool
@@ -839,6 +865,10 @@ func (s *Store) change(e edit) (Card, error) {
 		return card, fmt.Errorf("%w: the card was sent back %d times already, and the rule sends a change back %d times at most",
 			ErrRefused, card.SendBacks, MaxSendBacks)
 	}
+	if e.collision && final == (State{Implement, Run}) && card.Collisions >= MaxCollisions {
+		return card, fmt.Errorf("%w: the card collided with main %d times already, and the rule makes a round of it %d times at most",
+			ErrRefused, card.Collisions, MaxCollisions)
+	}
 	at := time.Now().UTC().Format(time.RFC3339Nano)
 	if e.create {
 		res, err := tx.Exec(`INSERT INTO cards (text, repo, stage, waits_for, since) VALUES (?, ?, ?, ?, ?)`,
@@ -874,11 +904,16 @@ func (s *Store) change(e edit) (Card, error) {
 			return Card{}, err
 		}
 		card.SendBacks++
-	case e.approved:
-		if _, err := tx.Exec(`UPDATE cards SET send_backs = 0 WHERE id = ?`, id); err != nil {
+	case e.collision:
+		if _, err := tx.Exec(`UPDATE cards SET collisions = collisions + 1 WHERE id = ?`, id); err != nil {
 			return Card{}, err
 		}
-		card.SendBacks = 0
+		card.Collisions++
+	case e.approved:
+		if _, err := tx.Exec(`UPDATE cards SET send_backs = 0, collisions = 0 WHERE id = ?`, id); err != nil {
+			return Card{}, err
+		}
+		card.SendBacks, card.Collisions = 0, 0
 	}
 	if e.mark {
 		if _, err := tx.Exec(`UPDATE publishes SET feedback_since = ? WHERE card = ?`, at, id); err != nil {
@@ -1421,8 +1456,8 @@ func readCard(q querier, id int64) (Card, error) {
 	c := Card{ID: id}
 	var workItem, origin sql.NullInt64
 	var since sql.NullString
-	err := q.QueryRow(`SELECT text, repo, stage, waits_for, send_backs, work_item, origin, since FROM cards WHERE id = ?`, id).
-		Scan(&c.Text, &c.Repo, &c.Stage, &c.WaitsFor, &c.SendBacks, &workItem, &origin, &since)
+	err := q.QueryRow(`SELECT text, repo, stage, waits_for, send_backs, collisions, work_item, origin, since FROM cards WHERE id = ?`, id).
+		Scan(&c.Text, &c.Repo, &c.Stage, &c.WaitsFor, &c.SendBacks, &c.Collisions, &workItem, &origin, &since)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Card{}, fmt.Errorf("%w %d: %w", ErrNoCard, id, err)
 	}

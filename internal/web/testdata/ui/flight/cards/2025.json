@@ -9,7 +9,7 @@
 "dropped":false,
 "merged":false,
 "run":{"id":"developers-macbook-pro-m5-max-studio-instance-2025-2","model":"claude-opus-5-5","since":"2026-12-07T07:58:00Z"},
-"send_backs":0,
+"send_backs":0,"collisions":0,
 "cost":{"total":{"usd":1234.56,"runs":1,"unknown":0},"spec":{"usd":1234.56,"runs":1,"unknown":0},"implement":{"usd":0,"runs":0,"unknown":0},"review":{"usd":0,"runs":0,"unknown":0},"text":"$1,234.56","label":"Claude Code's estimate: $1,234.56 (spec $1,234.56)"},
 "predecessors":[],
 "queued_for":[],

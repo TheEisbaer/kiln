@@ -436,7 +436,7 @@ func TestPublishConflict(t *testing.T) {
 	e := newFakeEngine()
 	core := p.start(t, e, 3)
 	last := p.waitFor(t, card, implementWaits, "")
-	if want := "main moved and the change no longer applies: NOTES.md"; last.Reason != want || last.Cause != store.CauseRule {
+	if want := "main moved and the change no longer applies: NOTES.md; implement runs again by the rule, collision 1 of 3"; last.Reason != want || last.Cause != store.CauseRule {
 		t.Errorf("the entry is %+v, want the reason %q", last, want)
 	}
 	run := fmt.Sprintf("%s-1-4", p.instance)
@@ -464,13 +464,13 @@ func TestPublishConflict(t *testing.T) {
 		if err != nil || r.Commit != merge {
 			t.Errorf("the implement run is %+v (%v), want it from the merge %s", r, err, merge)
 		}
-		// Main moved counts as a send-back (ADR 0054, rule 3), so the run is
-		// on the stronger model and not on the spec's claude-haiku-5-5.
-		if r.Model != "claude-opus-5-5" {
-			t.Errorf("the implement run is on %s, want claude-opus-5-5", r.Model)
+		// Main moved counts as a collision, no send-back (ADR 0054), so the
+		// run is on the spec's claude-haiku-5-5, not on the stronger model.
+		if r.Model != "claude-haiku-5-5" {
+			t.Errorf("the implement run is on %s, want claude-haiku-5-5", r.Model)
 		}
-		if c, _ := s.Card(card); c.SendBacks != 1 {
-			t.Errorf("the card has %d send-backs, want 1", c.SendBacks)
+		if c, _ := s.Card(card); c.SendBacks != 0 || c.Collisions != 1 {
+			t.Errorf("the card has %d send-backs and %d collisions, want 0 and 1", c.SendBacks, c.Collisions)
 		}
 	})
 	told := string(readFile(t, filepath.Join(p.cfg.Data, "instructions", run+".md")))
@@ -494,9 +494,14 @@ func TestPublishConflict(t *testing.T) {
 	core = p.start(t, newFakeEngine(), 3)
 	last = p.waitFor(t, card, implementWaits, "")
 	core.stop(t)
-	if last.Reason != "main moved and the change no longer applies: NOTES.md" {
+	if last.Reason != "main moved and the change no longer applies: NOTES.md; implement runs again by the rule, collision 2 of 3" {
 		t.Errorf("the entry is %+v", last)
 	}
+	p.with(t, func(s *store.Store) {
+		if c, _ := s.Card(card); c.SendBacks != 0 || c.Collisions != 2 {
+			t.Errorf("the card has %d send-backs and %d collisions, want 0 and 2", c.SendBacks, c.Collisions)
+		}
+	})
 	if got := gitIn(t, p.cfg.Repo, "rev-parse", "refs/heads/kiln/card-1"); got != merge {
 		t.Errorf("the branch is at %s, not at the merge %s", got, merge)
 	}
@@ -505,20 +510,22 @@ func TestPublishConflict(t *testing.T) {
 	}
 }
 
-// TestPublishConflictThird has main move under a card that was sent back
-// twice already: after the merge of main the card waits in implement for the
-// developer, its number goes up to 3, and no run starts. The developer's
+// TestPublishConflictFourth has main move under a card that collided three
+// times already: after the merge of main the card waits in implement for the
+// developer, its collisions go up to 4, and no run starts. The developer's
 // again starts the implement run from the merge.
-func TestPublishConflictThird(t *testing.T) {
+func TestPublishConflictFourth(t *testing.T) {
 	p := newPublishing(t)
 	var card int64
 	p.with(t, func(s *store.Store) {
 		card = p.card(t, s, map[string]string{"NOTES.md": "# Notes\nA line of the card.\n"})
-		// Two send-backs, as two returns by the rule would leave the card.
-		if _, err := s.MoveSentBack(card, reviewPassed, reviewNeedsYou, "sent back by the test"); err != nil {
-			t.Fatal(err)
+		// Three collisions, as three returns by the rule would leave the card.
+		for _, step := range [][2]store.State{{reviewPassed, reviewNeedsYou}, {reviewNeedsYou, reviewPassed}, {reviewPassed, reviewNeedsYou}} {
+			if _, err := s.MoveCollided(card, step[0], step[1], "collided by the test"); err != nil {
+				t.Fatal(err)
+			}
 		}
-		if _, err := s.MoveSentBack(card, reviewNeedsYou, reviewPassed, "sent back by the test"); err != nil {
+		if _, err := s.Move(card, reviewPassed, store.CauseDeveloper); err != nil {
 			t.Fatal(err)
 		}
 		p.publish(t, s, card, false)
@@ -530,7 +537,7 @@ func TestPublishConflictThird(t *testing.T) {
 	last := p.waitFor(t, card, implementNeedsYou, "")
 	e.waitTicks(t, 3)
 	core.stop(t)
-	want := "main moved and the change no longer applies: NOTES.md; the card was sent back twice already, so it waits for you"
+	want := "main moved and the change no longer applies: NOTES.md; the card collided with main 3 times already, so it waits for you"
 	if last.Reason != want || last.Cause != store.CauseRule {
 		t.Errorf("the entry is %+v, want the reason %q", last, want)
 	}
@@ -543,8 +550,8 @@ func TestPublishConflictThird(t *testing.T) {
 	}
 	p.with(t, func(s *store.Store) {
 		c, err := s.Card(card)
-		if err != nil || c.SendBacks != 3 {
-			t.Errorf("the card is %+v (%v), want 3 send-backs", c, err)
+		if err != nil || c.Collisions != 4 || c.SendBacks != 0 {
+			t.Errorf("the card is %+v (%v), want 4 collisions and no send-back", c, err)
 		}
 		if n, _ := s.RunCount(card); n != 3 {
 			t.Errorf("the card has %d runs, want 3", n)
@@ -559,13 +566,52 @@ func TestPublishConflictThird(t *testing.T) {
 	core.stop(t)
 	run := fmt.Sprintf("%s-1-4", p.instance)
 	p.with(t, func(s *store.Store) {
-		if r, err := s.Run(run); err != nil || r.Commit != merge || r.Model != "claude-opus-5-5" {
-			t.Errorf("the implement run is %+v (%v), want it from the merge %s on claude-opus-5-5", r, err, merge)
+		if r, err := s.Run(run); err != nil || r.Commit != merge || r.Model != "claude-haiku-5-5" {
+			t.Errorf("the implement run is %+v (%v), want it from the merge %s on claude-haiku-5-5", r, err, merge)
 		}
 	})
 	if told := string(readFile(t, filepath.Join(p.cfg.Data, "instructions", run+".md"))); !strings.HasSuffix(told, mainMoved(card, []string{"NOTES.md"}, nil)) {
 		t.Errorf("the implement run is told\n%s", told)
 	}
+}
+
+// TestPublishConflictAfterSendBacks has main move under a card that was sent
+// back twice already: it is a collision, so the card goes to implement,
+// waiting for a run, its send-backs stay 2, and the run is on the stronger
+// model, since its send-backs are above zero.
+func TestPublishConflictAfterSendBacks(t *testing.T) {
+	p := newPublishing(t)
+	var card int64
+	p.with(t, func(s *store.Store) {
+		card = p.card(t, s, map[string]string{"NOTES.md": "# Notes\nA line of the card.\n"})
+		// Two send-backs, as two returns by the rule would leave the card.
+		if _, err := s.MoveSentBack(card, reviewPassed, reviewNeedsYou, "sent back by the test"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.MoveSentBack(card, reviewNeedsYou, reviewPassed, "sent back by the test"); err != nil {
+			t.Fatal(err)
+		}
+		p.publish(t, s, card, false)
+	})
+	p.moveOrigin(t, map[string]string{"NOTES.md": "# Notes\nA line of other work.\n"})
+	e := newFakeEngine()
+	core := p.start(t, e, 3)
+	last := p.waitFor(t, card, implementWaits, "")
+	waitUntil(t, "the implement run starts", func() bool { return slices.Contains(e.snapshot().started, card) })
+	core.stop(t)
+	if want := "main moved and the change no longer applies: NOTES.md; implement runs again by the rule, collision 1 of 3"; last.Reason != want {
+		t.Errorf("the entry is %+v, want the reason %q", last, want)
+	}
+	run := fmt.Sprintf("%s-1-4", p.instance)
+	p.with(t, func(s *store.Store) {
+		c, err := s.Card(card)
+		if err != nil || c.SendBacks != 2 || c.Collisions != 1 {
+			t.Errorf("the card is %+v (%v), want 2 send-backs and 1 collision", c, err)
+		}
+		if r, err := s.Run(run); err != nil || r.Model != "claude-opus-5-5" {
+			t.Errorf("the implement run is %+v (%v), want it on claude-opus-5-5", r, err)
+		}
+	})
 }
 
 // TestPublishEmpty closes a card whose change is all in main already, without
@@ -900,7 +946,7 @@ func TestPublishMarkers(t *testing.T) {
 	last := p.waitFor(t, card, implementWaits, "")
 	waitUntil(t, "the implement run starts", func() bool { return slices.Contains(e.snapshot().started, card) })
 	core.stop(t)
-	if last.Reason != "main moved and the change no longer applies: NOTES.md, card.txt" {
+	if last.Reason != "main moved and the change no longer applies: NOTES.md, card.txt; implement runs again by the rule, collision 1 of 3" {
 		t.Errorf("the entry is %+v", last)
 	}
 
@@ -923,11 +969,11 @@ func TestPublishMarkers(t *testing.T) {
 		if r, err := s.Run(run); err != nil || r.Commit != partial {
 			t.Errorf("the run is %+v (%v), want it from the partial save %s", r, err, partial)
 		}
-		// Main moved counts as a send-back (ADR 0054, rule 3): both runs are
-		// on the stronger model, not on the spec's claude-haiku-5-5.
+		// Main moved counts as a collision, no send-back (ADR 0054): both runs
+		// are on the spec's claude-haiku-5-5.
 		for _, id := range []string{fmt.Sprintf("%s-1-4", p.instance), run} {
-			if r, err := s.Run(id); err != nil || r.Model != "claude-opus-5-5" {
-				t.Errorf("the run %s is %+v (%v), want it on claude-opus-5-5", id, r, err)
+			if r, err := s.Run(id); err != nil || r.Model != "claude-haiku-5-5" {
+				t.Errorf("the run %s is %+v (%v), want it on claude-haiku-5-5", id, r, err)
 			}
 		}
 		if _, err := s.EndRun(run, store.Finished, "exit 0, result success, 1 turns, $0.0001, no change", reviewPassed, store.Cost{}); err != nil {
@@ -947,7 +993,7 @@ func TestPublishMarkers(t *testing.T) {
 	core = p.start(t, newFakeEngine(), 3)
 	last = p.waitFor(t, card, implementWaits, "")
 	core.stop(t)
-	if last.Reason != "main moved and the change no longer applies: card.txt" || p.calls(t) != 0 {
+	if last.Reason != "main moved and the change no longer applies: card.txt; implement runs again by the rule, collision 2 of 3" || p.calls(t) != 0 {
 		t.Errorf("the entry is %+v, and the command ran %d times", last, p.calls(t))
 	}
 	if got := gitIn(t, p.cfg.Repo, "rev-parse", "refs/heads/kiln/card-1"); got != partial {
@@ -1298,7 +1344,7 @@ func TestPublishByRuleAfterConflict(t *testing.T) {
 	// before it, the rule's step and the collision are in the history.
 	p.waitFor(t, card, implementNeedsYou, "the run changed nothing")
 	core.stop(t)
-	if _, reasons := p.states(t, card); !slices.Contains(reasons, "main moved and the change no longer applies: NOTES.md") {
+	if _, reasons := p.states(t, card); !slices.Contains(reasons, "main moved and the change no longer applies: NOTES.md; implement runs again by the rule, collision 1 of 3") {
 		t.Errorf("the reasons are %q, want the collision among them", reasons)
 	}
 	if n := p.calls(t); n != 0 {
@@ -1434,7 +1480,7 @@ func fetchRounds(t *testing.T, e *fakeEngine, n int) {
 // TestAtHostConflict has main move under a card at the Git host so that its
 // published commit no longer merges: the rule publishes it again, and the
 // publisher sends it back to implement with main merged into its branch and
-// the files, as a send-back; the implement run starts from the merge and is
+// the files, as a collision; the implement run starts from the merge and is
 // told what changed in main, and the publish command does not run again.
 func TestAtHostConflict(t *testing.T) {
 	p := newPublishing(t)
@@ -1449,7 +1495,7 @@ func TestAtHostConflict(t *testing.T) {
 	lines, reasons := p.states(t, card)
 	n := len(lines)
 	if n < 2 || lines[n-2] != "review/host by rule" || reasons[n-2] != publishAgainReason(commit) ||
-		lines[n-1] != "implement/run by rule" || reasons[n-1] != conflictReason+": NOTES.md" {
+		lines[n-1] != "implement/run by rule" || reasons[n-1] != conflictReason+": NOTES.md; implement runs again by the rule, collision 1 of 3" {
 		t.Errorf("the history is %q, with the reasons %q", lines, reasons)
 	}
 	if !strings.Contains(core.out.String(), "card 1: "+publishAgainReason(commit)+"\n") {
@@ -1467,11 +1513,11 @@ func TestAtHostConflict(t *testing.T) {
 	}
 	run := fmt.Sprintf("%s-1-4", p.instance)
 	p.look(t, func(s *store.Store) {
-		if c, _ := s.Card(card); c.SendBacks != 1 {
-			t.Errorf("the card has %d send-backs, want 1", c.SendBacks)
+		if c, _ := s.Card(card); c.SendBacks != 0 || c.Collisions != 1 {
+			t.Errorf("the card has %d send-backs and %d collisions, want 0 and 1", c.SendBacks, c.Collisions)
 		}
-		if r, err := s.Run(run); err != nil || r.Commit != merge || r.Model != "claude-opus-5-5" {
-			t.Errorf("the implement run is %+v (%v), want it from the merge %s on claude-opus-5-5", r, err, merge)
+		if r, err := s.Run(run); err != nil || r.Commit != merge || r.Model != "claude-haiku-5-5" {
+			t.Errorf("the implement run is %+v (%v), want it from the merge %s on claude-haiku-5-5", r, err, merge)
 		}
 	})
 	if told := string(readFile(t, filepath.Join(p.cfg.Data, "instructions", run+".md"))); !strings.Contains(told, "## What changed in main") {
@@ -1542,18 +1588,20 @@ func TestAtHostMerged(t *testing.T) {
 	}
 }
 
-// TestAtHostConflictThird has the published commit of a card that was sent
-// back twice already stop merging: it waits in implement for the developer,
-// with 3 send-backs, and no run starts.
-func TestAtHostConflictThird(t *testing.T) {
+// TestAtHostConflictFourth has the published commit of a card that collided
+// three times already stop merging: it waits in implement for the developer,
+// with 4 collisions, and no run starts.
+func TestAtHostConflictFourth(t *testing.T) {
 	p := newPublishing(t)
 	e := newFakeEngine()
 	card, _, core := p.atHost(t, e, func(s *store.Store) int64 {
 		card := p.card(t, s, hostFiles)
-		if _, err := s.MoveSentBack(card, reviewPassed, reviewNeedsYou, "sent back by the test"); err != nil {
-			t.Fatal(err)
+		for _, step := range [][2]store.State{{reviewPassed, reviewNeedsYou}, {reviewNeedsYou, reviewPassed}, {reviewPassed, reviewNeedsYou}} {
+			if _, err := s.MoveCollided(card, step[0], step[1], "collided by the test"); err != nil {
+				t.Fatal(err)
+			}
 		}
-		if _, err := s.MoveSentBack(card, reviewNeedsYou, reviewPassed, "sent back by the test"); err != nil {
+		if _, err := s.Move(card, reviewPassed, store.CauseDeveloper); err != nil {
 			t.Fatal(err)
 		}
 		p.publish(t, s, card, false)
@@ -1563,12 +1611,12 @@ func TestAtHostConflictThird(t *testing.T) {
 	last := p.waitFor(t, card, implementNeedsYou, "")
 	e.waitTicks(t, 3)
 	core.stop(t)
-	if want := conflictReason + ": NOTES.md; the card was sent back twice already, so it waits for you"; last.Reason != want {
+	if want := conflictReason + ": NOTES.md; the card collided with main 3 times already, so it waits for you"; last.Reason != want {
 		t.Errorf("the entry is %+v, want the reason %q", last, want)
 	}
 	p.look(t, func(s *store.Store) {
-		if c, _ := s.Card(card); c.SendBacks != 3 {
-			t.Errorf("the card has %d send-backs, want 3", c.SendBacks)
+		if c, _ := s.Card(card); c.Collisions != 4 || c.SendBacks != 0 {
+			t.Errorf("the card has %d collisions and %d send-backs, want 4 and 0", c.Collisions, c.SendBacks)
 		}
 	})
 	if s := e.snapshot(); len(s.started) != 0 {
@@ -1663,7 +1711,8 @@ func TestAtHostPublishedAgain(t *testing.T) {
 
 // TestAtHostAndCheckMoveOnce has a check fail for the published commit while
 // the card goes back to implement because main moved: the failed check finds
-// the card gone and writes nothing, and the card is sent back once.
+// the card gone and writes nothing, and the card collides once and is sent
+// back never.
 func TestAtHostAndCheckMoveOnce(t *testing.T) {
 	p := newChecking(t)
 	p.checkMode(t, 1, "gate")
@@ -1684,8 +1733,8 @@ func TestAtHostAndCheckMoveOnce(t *testing.T) {
 	}
 	p.look(t, func(s *store.Store) {
 		c, _ := s.Card(card)
-		if c.SendBacks != 1 || c.State != implementWaits {
-			t.Errorf("the card is %+v, want it in implement with 1 send-back", c)
+		if c.SendBacks != 0 || c.Collisions != 1 || c.State != implementWaits {
+			t.Errorf("the card is %+v, want it in implement with 1 collision and no send-back", c)
 		}
 		if n, err := s.RunCount(card); err != nil || n != 4 {
 			t.Errorf("the card has %d runs (%v), want 4", n, err)
@@ -1908,7 +1957,7 @@ func TestPublishConflictUnmarked(t *testing.T) {
 	last := p.waitFor(t, card, implementWaits, "")
 	waitUntil(t, "the implement run starts", func() bool { return slices.Contains(e.snapshot().started, card) })
 	core.stop(t)
-	if want := "main moved and the change no longer applies: bin.dat, gone.txt"; last.Reason != want {
+	if want := "main moved and the change no longer applies: bin.dat, gone.txt; implement runs again by the rule, collision 1 of 3"; last.Reason != want {
 		t.Errorf("the entry is %+v, want the reason %q", last, want)
 	}
 	merge := gitIn(t, p.cfg.Repo, "rev-parse", "refs/heads/kiln/card-1")
@@ -1996,7 +2045,7 @@ func TestPublishMarkersUnmarked(t *testing.T) {
 	last := p.waitFor(t, card, implementWaits, "")
 	waitUntil(t, "the implement run starts", func() bool { return slices.Contains(e.snapshot().started, card) })
 	core.stop(t)
-	if want := "main moved and the change no longer applies: NOTES.md, bin.dat, gone.txt"; last.Reason != want {
+	if want := "main moved and the change no longer applies: NOTES.md, bin.dat, gone.txt; implement runs again by the rule, collision 1 of 3"; last.Reason != want {
 		t.Errorf("the entry is %+v, want the reason %q", last, want)
 	}
 	first := fmt.Sprintf("%s-1-4", p.instance)

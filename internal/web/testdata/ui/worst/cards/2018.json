@@ -9,7 +9,7 @@
 "dropped":false,
 "merged":false,
 "run":null,
-"send_backs":1,
+"send_backs":1,"collisions":2,
 "cost":{"total":{"usd":123456.78,"runs":5,"unknown":0},"spec":{"usd":1234.56,"runs":1,"unknown":0},"implement":{"usd":98765.43,"runs":2,"unknown":0},"review":{"usd":23456.79,"runs":2,"unknown":0},"text":"$123,456.78","label":"Claude Code's estimate: $123,456.78 (spec $1,234.56, implement $98,765.43, review $23,456.79)"},
 "predecessors":[],
 "queued_for":[],

@@ -1633,6 +1633,17 @@ func TestSpecModel(t *testing.T) {
 		}
 		check("after a send-back")
 
+		// A collision with main is no send-back: the card goes back from the
+		// Git host to implement, and the spec's model holds.
+		endRun(t, c, store.Implement, reviewWaits, &store.Doc{Kind: store.KindReport, Text: "# Report\n"})
+		if _, err := c.store.Move(1, atHost, store.CauseDeveloper); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.store.MoveCollided(1, atHost, implementWaits, "main moved"); err != nil {
+			t.Fatal(err)
+		}
+		check("after a collision")
+
 		// A review that the rule sends back moves implement to the stronger
 		// model, whatever the spec names (ADR 0030, rule 3).
 		endRun(t, c, store.Implement, reviewWaits, &store.Doc{Kind: store.KindReport, Text: "# Report\n"})

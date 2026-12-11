@@ -286,6 +286,24 @@ func TestSendBacks(t *testing.T) {
 	if c := decode[cardJSON](t, f.do(t, "GET", fmt.Sprintf("/api/cards/%d", id), "")); c.SendBacks != 1 {
 		t.Errorf("the card's page has %d send-backs, want 1", c.SendBacks)
 	}
+	// A collision with main is counted apart from the send-backs.
+	if !strings.Contains(w.Body.String(), `"collisions":0`) {
+		t.Errorf("the board does not carry collisions: %s", w.Body)
+	}
+	atHost := store.State{Stage: store.Review, WaitsFor: store.Host}
+	if _, err := f.store.Move(other, atHost, store.CauseDeveloper); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.MoveCollided(other, atHost, store.State{Stage: store.Implement, WaitsFor: store.Run}, "main moved"); err != nil {
+		t.Fatal(err)
+	}
+	w = f.do(t, "GET", "/api/board", "")
+	if !strings.Contains(w.Body.String(), `"collisions":1`) {
+		t.Errorf("the board does not carry the collision: %s", w.Body)
+	}
+	if c := decode[cardJSON](t, f.do(t, "GET", fmt.Sprintf("/api/cards/%d", other), "")); c.Collisions != 1 || c.SendBacks != 0 {
+		t.Errorf("the card's page has %d collisions and %d send-backs, want 1 and 0", c.Collisions, c.SendBacks)
+	}
 }
 
 // TestBoardPaused checks that the board says why the instance is paused, and

@@ -375,8 +375,8 @@ func TestCheckFailed(t *testing.T) {
 	if _, err := s.CheckFailed(card.ID, b, State{Implement, Run}, reason); !errors.Is(err, ErrRefused) {
 		t.Errorf("a repeat: %v", err)
 	}
-	if c, _ := s.Card(card.ID); c.SendBacks != 1 {
-		t.Errorf("a repeat leaves %d send-backs", c.SendBacks)
+	if c, _ := s.Card(card.ID); c.SendBacks != 1 || c.Collisions != 0 {
+		t.Errorf("a repeat leaves %d send-backs and %d collisions", c.SendBacks, c.Collisions)
 	}
 }
 

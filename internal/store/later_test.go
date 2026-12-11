@@ -272,13 +272,13 @@ func TestMigrateV19(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := mustCreate(t, s, "old card")
-	if _, err := s.db.Exec(`ALTER TABLE cards DROP COLUMN origin; ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 19`); err != nil {
+	if _, err := s.db.Exec(`ALTER TABLE cards DROP COLUMN origin; ALTER TABLE cards DROP COLUMN collisions; ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 19`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
 	s = reopen(t, path)
-	if v := userVersion(t, s); v != 21 {
-		t.Fatalf("the store is version %d, want 21", v)
+	if v := userVersion(t, s); v != 22 {
+		t.Fatalf("the store is version %d, want 22", v)
 	}
 	var origin sql.NullInt64
 	if err := s.db.QueryRow(`SELECT origin FROM cards WHERE id = ?`, c.ID).Scan(&origin); err != nil || origin.Valid {
