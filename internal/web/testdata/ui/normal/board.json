@@ -12,6 +12,7 @@
 "now":"2026-12-08T10:00:00Z",
 "paused":"",
 "merging_off":null,
+"update_not_built":null,
 "cards":[
 {"id":26,"title":"Show the card's age on its tile","repo":"kiln","headline":"Show the card's age on its tile","stage":"done","waits_for":"nothing","reason":"merged","dropped":false,"merged":true,"run":null,"documents":["spec","report","pull-request","review"],"send_backs":0,"cost":null,"predecessors":[],"queued_for":[],"interventions":0,"fixes":0,"work_item":0,"since":"2026-12-07T17:45:00Z"},
 {"id":30,"title":"Show the cost of a card's runs on its tile","repo":"kiln","headline":"Show the cost of a card's runs on its tile","stage":"done","waits_for":"nothing","reason":"merged","dropped":false,"merged":true,"run":null,"documents":["spec","report","pull-request","review"],"send_backs":0,"cost":{"total":{"usd":6.47,"runs":4,"unknown":0},"spec":{"usd":0.77,"runs":1,"unknown":0},"implement":{"usd":4.5,"runs":2,"unknown":0},"review":{"usd":1.2,"runs":1,"unknown":0},"text":"$6.47","label":"Claude Code's estimate: $6.47 (spec $0.77, implement $4.50, review $1.20)"},"predecessors":[],"queued_for":[],"interventions":1,"fixes":0,"work_item":0,"since":"2026-12-05T16:20:00Z"},

@@ -1188,6 +1188,43 @@ func TestBoardMerging(t *testing.T) {
 	}
 }
 
+// TestBoardNotBuilt carries the update's failed build in update_not_built,
+// null without one, and the page holds the banner.
+func TestBoardNotBuilt(t *testing.T) {
+	f := newFixture(t)
+	var cur *NotBuilt
+	h, err := Handler(f.store, Info{Instance: "ab12cd34", NotBuilt: func() *NotBuilt { return cur }}, f.act, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.h = h
+	raw := func() string {
+		return string(decode[map[string]json.RawMessage](t, f.do(t, "GET", "/api/board", ""))["update_not_built"])
+	}
+	if got := raw(); got != "null" {
+		t.Errorf("without a failed build update_not_built is %s, want null", got)
+	}
+	cur = &NotBuilt{Commit: "0123456789abcdef0123456789abcdef01234567", Reason: "the image x: failed\nmore", At: time.Date(2026, 12, 8, 9, 41, 7, 0, time.UTC)}
+	b := decode[boardJSON](t, f.do(t, "GET", "/api/board", ""))
+	if b.UpdateNotBuilt == nil || b.UpdateNotBuilt.Commit != cur.Commit || b.UpdateNotBuilt.Reason != cur.Reason || !b.UpdateNotBuilt.At.Equal(cur.At) {
+		t.Errorf("the board says update_not_built %+v, want %+v", b.UpdateNotBuilt, cur)
+	}
+	cur = nil
+	if got := raw(); got != "null" {
+		t.Errorf("after clearing update_not_built is %s, want null", got)
+	}
+	g := newFixture(t)
+	if got := string(decode[map[string]json.RawMessage](t, g.do(t, "GET", "/api/board", ""))["update_not_built"]); got != "null" {
+		t.Errorf("with no func update_not_built is %s, want null", got)
+	}
+	body := g.do(t, "GET", "/", "").Body.String()
+	for _, want := range []string{`<div id="not-built" class="infobar warn" role="status" hidden>`, "was not built.", "Kiln goes on as ", "the core built by hand", "-webkit-line-clamp: 2"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+}
+
 // TestMergingOn turns automatic merging on from the screen: once, with an
 // entry by the developer; a second time it is refused, as is another action,
 // a foreign Origin, and any move before the core's report.

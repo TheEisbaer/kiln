@@ -166,6 +166,7 @@ A line says what was settled and ends with the date in brackets, for example (20
 - The developer turns it on with "Turn automatic merging on" on the screen, `POST /api/instance/decide` with `{"action": "merging-on"}`. This writes an entry of cause `developer`, clears `failed_update`, and so tries the update again with `main` still at that commit. With merging on it is refused with 409 (2026-11-23).
 - Only a card of Kiln's own repo that merges counts for a core built by hand: a merge of a card of another repo does not update it. The update reads only Kiln's own `main` (2026-11-25).
 - While automatic merging is off after a failed update, the rule publishes no card of any repo (2026-11-25).
+- When the update's build of `main`'s head fails, the Inbox and the board show a banner until the next build starts. It gives the commit's first 12 hex digits, the error's first line cut at two lines with the whole error on hover, and the version the core goes on as. `GET /api/board` carries it as `update_not_built`, `{commit, reason, at}`, null without one. It is kept in memory only, like the commits whose build failed: a core started again builds `main`'s head again and shows nothing unless that build fails. A build cancelled by the core's end sets nothing. The banner adds nothing to the Inbox's count (2026-12-11).
 
 ## ADR 0020: Stage runs use Claude Code's headless command line, and nothing calls a model outside a run
 

@@ -212,6 +212,24 @@ type Info struct {
 	// Accepting says whether the core accepts moves: until its report, every
 	// POST is refused (ADR 0036, rule 3). Nil accepts.
 	Accepting func() bool
+	// NotBuilt is the update's last build of main's head that failed in this
+	// core's life, or nil: the page says it. The tick hands it in; a nil func
+	// shows none.
+	NotBuilt func() *NotBuilt
+}
+
+// NotBuilt is a build of the core of a commit that failed: the commit, the
+// whole error and when.
+type NotBuilt struct {
+	Commit, Reason string
+	At             time.Time
+}
+
+// notBuiltJSON is NotBuilt as the API shows it.
+type notBuiltJSON struct {
+	Commit string    `json:"commit"`
+	Reason string    `json:"reason"`
+	At     time.Time `json:"at"`
 }
 
 // Repo is one of the instance's repos: its name and the copy the core holds.
@@ -378,7 +396,11 @@ type (
 		// MergingOff is set while automatic merging is off after a failed
 		// update, and null while it is on (ADR 0019, rule 3).
 		MergingOff *mergingJSON `json:"merging_off"`
-		Cards      []tileJSON   `json:"cards"`
+		// UpdateNotBuilt is set while the build of the core of main's head
+		// has failed and no newer build has started, and null otherwise
+		// (ADR 0019).
+		UpdateNotBuilt *notBuiltJSON `json:"update_not_built"`
+		Cards          []tileJSON    `json:"cards"`
 		// Proposals are the open proposals, oldest first, apart from the
 		// cards: they raise no count of "needs you" (ADR 0033, rule 3).
 		Proposals []proposalJSON `json:"proposals"`
@@ -811,8 +833,14 @@ func (h *handler) board(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	var notBuilt *notBuiltJSON
+	if h.info.NotBuilt != nil {
+		if n := h.info.NotBuilt(); n != nil {
+			notBuilt = &notBuiltJSON{Commit: n.Commit, Reason: n.Reason, At: n.At}
+		}
+	}
 	b := boardJSON{Instance: h.info.Instance, Build: h.buildNow(), Version: h.info.Version, Repo: h.info.Repo, Models: h.models(), Runs: h.info.Runs, Now: time.Now().UTC(),
-		Repos: []repoJSON{}, Paused: paused, MergingOff: merging, Cards: []tileJSON{}, Proposals: []proposalJSON{}}
+		Repos: []repoJSON{}, Paused: paused, MergingOff: merging, UpdateNotBuilt: notBuilt, Cards: []tileJSON{}, Proposals: []proposalJSON{}}
 	busy := map[string]int{}
 	b.InstanceLimit.Limit = h.info.Limits.OfInstance()
 	for _, c := range cards {

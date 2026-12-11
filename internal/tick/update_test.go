@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/TheEisbaer/kiln/internal/launcher"
 	"github.com/TheEisbaer/kiln/internal/store"
+	"github.com/TheEisbaer/kiln/internal/web"
 )
 
 // The tests of the core's update (update.go): a core under a launcher builds
@@ -366,14 +368,29 @@ func TestUpdateImageFails(t *testing.T) {
 	k.twoCards(t)
 	e := newFakeEngine()
 	e.imageFails["kiln-wayout"] = true
+	k.cfg.Listen = freeAddress(t)
 	h := startHanding(t, k.cfg, e, true)
 	if line := h.line(t); line != "healthy" {
 		t.Fatalf("the core wrote %q", line)
+	}
+	var board struct {
+		NotBuilt *struct{ Commit, Reason string } `json:"update_not_built"`
+	}
+	getJSON(t, "http://"+k.cfg.Listen+"/api/board", &board)
+	if board.NotBuilt != nil {
+		t.Errorf("before any build the board says update_not_built %+v", board.NotBuilt)
 	}
 	b := k.move(t, "", map[string]string{"cmd/wayout/x.go": "package main\n"})
 	said := "kiln core: the core of " + b + " was not built: the image kiln-wayout:" + b[:12] +
 		": the image's build failed, as the test has it; this core goes on as " + k.a + "\n"
 	waitUntil(t, "the build fails", func() bool { return strings.Contains(h.out.String(), said) })
+	board.NotBuilt = nil
+	getJSON(t, "http://"+k.cfg.Listen+"/api/board", &board)
+	_, rest, _ := strings.Cut(said, "was not built: ")
+	reason, _, _ := strings.Cut(rest, "; this core goes on as")
+	if board.NotBuilt == nil || board.NotBuilt.Commit != b || board.NotBuilt.Reason != reason {
+		t.Errorf("the board says update_not_built %+v, want commit %s and reason %q", board.NotBuilt, b, reason)
+	}
 	waitRounds(t, e, 10)
 	h.noLine(t, 50*time.Millisecond)
 	want := []string{"build kiln-toolchain:" + b[:12], "build kiln-proxy:" + b[:12], "failed kiln-wayout:" + b[:12]}
@@ -401,6 +418,72 @@ func TestUpdateImageFails(t *testing.T) {
 	want = append(want, "program kiln-toolchain:"+c[:12], "rm kiln-toolchain:"+b[:12], "rm kiln-proxy:"+b[:12])
 	if !slices.Equal(got, want) {
 		t.Errorf("after main moved the engine's events are %q, want %q", got, want)
+	}
+}
+
+// TestUpdateNotBuilt keeps the last build that failed: a failed build sets it,
+// the start of a newer build clears it, and a build cancelled by the core's
+// end sets nothing.
+func TestUpdateNotBuilt(t *testing.T) {
+	newCore := func(k *kilnBench, e *fakeEngine) (*core, *fakeClock) {
+		clock := newFakeClock()
+		var buf syncBuffer
+		c := &core{Config: k.cfg, engine: e, out: &buf, errOut: &buf, clock: clock}
+		c.update.built = make(chan string, 1)
+		return c, clock
+	}
+	k := newKilnBench(t, kilnModule)
+	e := newFakeEngine()
+	c, clock := newCore(k, e)
+	ctx := t.Context()
+
+	e.imageFails["kiln-toolchain"] = true
+	b := k.move(t, "", map[string]string{"NOTES.md": "# Notes\nB.\n"})
+	c.startBuild(ctx, b)
+	c.followers.Wait()
+	want := &web.NotBuilt{Commit: b, Reason: "the image kiln-toolchain:" + b[:12] + ": the image's build failed, as the test has it", At: clock.Now().UTC()}
+	if got := c.notBuilt(); !reflect.DeepEqual(got, want) {
+		t.Errorf("after a failed build notBuilt is %+v, want %+v", got, want)
+	}
+
+	// A newer build clears it when it starts, and leaves it clear when it succeeds.
+	e.mu.Lock()
+	delete(e.imageFails, "kiln-toolchain")
+	gate := make(chan struct{})
+	e.imageGate = gate
+	e.mu.Unlock()
+	c2 := k.move(t, "", map[string]string{"NOTES.md": "# Notes\nC.\n"})
+	c.startBuild(ctx, c2)
+	if got := c.notBuilt(); got != nil {
+		t.Errorf("while a newer build runs notBuilt is %+v, want nil", got)
+	}
+	close(gate)
+	c.followers.Wait()
+	if got := <-c.update.built; filepath.Base(got) != "kiln-"+c2 {
+		t.Errorf("the build handed over %s, want kiln-%s", got, c2)
+	}
+	if got := c.notBuilt(); got != nil {
+		t.Errorf("after a build that succeeded notBuilt is %+v, want nil", got)
+	}
+
+	// A build cancelled by the core's end sets nothing.
+	k2 := newKilnBench(t, kilnModule)
+	e2 := newFakeEngine()
+	gate2 := make(chan struct{})
+	e2.imageFails["kiln-toolchain"] = true
+	e2.imageGate = gate2
+	c3, _ := newCore(k2, e2)
+	d := k2.move(t, "", map[string]string{"NOTES.md": "# Notes\nD.\n"})
+	cctx, cancel := context.WithCancel(t.Context())
+	c3.startBuild(cctx, d)
+	cancel()
+	close(gate2)
+	c3.followers.Wait()
+	if got := c3.notBuilt(); got != nil {
+		t.Errorf("after a cancelled build notBuilt is %+v, want nil", got)
+	}
+	if c3.update.broken[d] {
+		t.Errorf("a cancelled build marked %s broken", d)
 	}
 }
 

@@ -23,6 +23,7 @@ import (
 	"github.com/TheEisbaer/kiln/internal/run"
 	"github.com/TheEisbaer/kiln/internal/seal"
 	"github.com/TheEisbaer/kiln/internal/store"
+	"github.com/TheEisbaer/kiln/internal/web"
 )
 
 // The update of the core (ADR 0019, ADR 0036, ADR 0037). Once main of Kiln's
@@ -122,6 +123,18 @@ type updateState struct {
 	broken   map[string]bool // the commits whose build failed in this core's life
 	said     map[string]bool // the lines printed once per core
 	built    chan string     // the program of a finished build, for the main loop
+	notBuilt *web.NotBuilt   // the last build that failed, until the next build starts; never stored
+}
+
+// notBuilt is a copy of the last failed build, or nil.
+func (c *core) notBuilt() *web.NotBuilt {
+	c.update.mu.Lock()
+	defer c.update.mu.Unlock()
+	if c.update.notBuilt == nil {
+		return nil
+	}
+	n := *c.update.notBuilt
+	return &n
 }
 
 // sayOnce prints a line once in the core's life.
@@ -297,6 +310,7 @@ func (c *core) startBuild(ctx context.Context, target string) {
 		return
 	}
 	c.update.building = true
+	c.update.notBuilt = nil
 	c.update.mu.Unlock()
 	from := "this core, built by hand"
 	if v := versionOf(c.Version); v != "" {
@@ -321,6 +335,7 @@ func (c *core) startBuild(ctx context.Context, target string) {
 					c.update.broken = map[string]bool{}
 				}
 				c.update.broken[target] = true
+				c.update.notBuilt = &web.NotBuilt{Commit: target, Reason: run.Printable(err.Error()), At: c.clock.Now().UTC()}
 				fmt.Fprintf(c.errOut, "kiln core: the core of %s was not built: %s; this core goes on as %s\n",
 					target, run.Printable(err.Error()), from)
 			}
