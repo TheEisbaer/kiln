@@ -432,9 +432,12 @@ button:disabled { opacity: .55; cursor: default; }
 .tile .t-state .when { font-variant-numeric: tabular-nums; }
 .tile .t-state.hot { color: var(--accent); font-weight: 500; }
 .tile .t-state.warn { color: var(--orange); font-weight: 500; }
-/* The running card's bar is a still mark, not a fraction (rules 6 and 20) */
-.tile .prog { display: block; height: 3px; border-radius: 2px; background: var(--fill-2); --bar: var(--label-3); }
-.tile .prog::before { content: ""; display: block; height: 100%; border-radius: inherit; background: var(--bar); opacity: .45; }
+/* The running card's bar slides, the one motion of what is used all day
+   (rule 6), and is no fraction (rule 20); with reduced motion it stands still */
+.tile .prog { display: block; height: 3px; border-radius: 2px; background: var(--fill-2); overflow: hidden; --bar: var(--label-3); }
+.tile .prog::before { content: ""; display: block; height: 100%; width: 30%; border-radius: inherit; background: var(--bar); animation: prog-slide 1.6s ease-in-out infinite; }
+@keyframes prog-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .tile .prog::before { animation: none; width: 100%; opacity: .45; } }
 .tile .prog.spec { --bar: var(--stage-spec); }
 .tile .prog.implement { --bar: var(--stage-implement); }
 .tile .prog.review { --bar: var(--stage-review); }
@@ -444,11 +447,9 @@ button:disabled { opacity: .55; cursor: default; }
 .tile .t-foot .ico { width: 12px; height: 12px; }
 .round, .cost { flex: none; font-size: 11px; color: var(--muted); white-space: nowrap; }
 .pulse { position: relative; width: 8px; height: 8px; flex: none; }
-.pulse::before, .pulse::after {
+.pulse::before {
   content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--accent);
 }
-.pulse::after { animation: ripple 1.6s ease-out infinite; }
-@keyframes ripple { from { transform: scale(1); opacity: .7; } to { transform: scale(2.8); opacity: 0; } }
 .elapsed { font-variant-numeric: tabular-nums; }
 
 /* The card: an inspector at the right, below the toolbar (rule 19). In a
@@ -1630,7 +1631,7 @@ function tileOf(c) {
   }
   state.append(icon(st.icon, st.cls === "hot" || st.cls === "warn"), words);
   t.append(top, title, state);
-  // A running card's still bar, in its stage's colour (rules 6 and 20).
+  // A running card's bar, in its stage's colour: it slides, and stands still with reduced motion (rules 6 and 20).
   if (st.cls === "run") t.append(el("span", "prog " + c.stage));
 
   const foot = el("span", "t-foot");
