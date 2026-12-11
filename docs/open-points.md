@@ -76,7 +76,6 @@ The spec for a card settles the points listed for it and removes them here in th
   - whether Add to Dock behaves the same on a plain-HTTP loopback address.
 
   The developer's try settles each. An `apple-touch-icon`, PNGs of other sizes, a maskable icon, `theme_color` and `background_color` come only if it shows a need.
-- **A pause of the developer's** (2026-12-08). The mockup has a toolbar button for pause and resume, and the card asked for it. Kiln has only the rule's pause, so the page has none (rule 20). A pause the developer sets needs its own state and cause in the store (ADR 0055), a move on `/api/instance/decide`, and a rule for how it meets the credential's pause.
 - **The UI check (2026-12-08).** `go run ./check ui` takes the page's screenshots in the toolchain image, and its limits are these.
   - Linux fonts: the shots use Ubuntu's fonts, not San Francisco, so a label that fits in them can be cut on a Mac, and the reverse.
   - WebKit on Linux: the shots are WebKit's Linux port, not Safari. The standard's "WebKit" is met; "as native to macOS as a web page can be" is still the developer's eye on the real page.

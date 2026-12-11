@@ -309,10 +309,110 @@ func TestBoardPaused(t *testing.T) {
 	if b := decode[boardJSON](t, f.do(t, "GET", "/api/board", "")); b.Paused != "" {
 		t.Errorf("after the pause the board says %q", b.Paused)
 	}
-	for _, want := range []string{`<div id="paused" class="banner" role="status" hidden></div>`, `"The instance is paused."`, `sentence(paused)`, `renderPaused(b.paused)`} {
+	for _, want := range []string{`<div id="paused" class="banner" role="status" hidden></div>`, `"The instance is paused."`, `sentence(paused)`, `renderPaused(b.paused, b.pause)`} {
 		if !strings.Contains(string(page), want) {
 			t.Errorf("the page lacks %s", want)
 		}
+	}
+}
+
+// TestBoardPause checks the board's pause for none, the rule, the developer
+// and both, and that the page has the button, its titles and the banner's words.
+func TestBoardPause(t *testing.T) {
+	f := newFixture(t)
+	const why = "the Claude credential is unavailable: x"
+	board := func() boardJSON { return decode[boardJSON](t, f.do(t, "GET", "/api/board", "")) }
+	check := func(label, by, paused, move string, since bool) {
+		t.Helper()
+		b := board()
+		if b.Pause.By != by || b.Paused != paused || (b.Pause.Since != nil) != since ||
+			len(b.Pause.Moves) != 1 || b.Pause.Moves[0].Action != store.Action(move) || b.Pause.Moves[0].Note != store.NoNote {
+			t.Errorf("%s: the board says paused %q and pause %+v, want by %q, paused %q, move %s", label, b.Paused, b.Pause, by, paused, move)
+		}
+	}
+	check("none", "", "", "pause", false)
+	if _, err := f.store.SetPaused(why); err != nil {
+		t.Fatal(err)
+	}
+	check("rule", "rule", why, "pause", false)
+	if err := f.store.Pause(); err != nil {
+		t.Fatal(err)
+	}
+	check("both", "both", why, "resume", true)
+	if _, err := f.store.SetPaused(""); err != nil {
+		t.Fatal(err)
+	}
+	check("developer", "developer", "", "resume", true)
+	for _, want := range []string{`<button id="pause" class="tb-btn" type="button">`, "Pause the instance", "Resume the instance",
+		"You paused the instance ", "Kiln has paused it as well: ", "No run starts until you resume it.",
+		"@media (prefers-reduced-motion: reduce) { .tb-btn:active { transform: none; } }"} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+}
+
+// TestInstancePause checks the developer's pause and resume on the instance's
+// decide route.
+func TestInstancePause(t *testing.T) {
+	f := newFixture(t)
+	const path = "/api/instance/decide"
+	pause, resume := `{"action":"pause"}`, `{"action":"resume"}`
+	accepting := false
+	h, err := Handler(f.store, Info{Accepting: func() bool { return accepting }}, f.act, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.h = h
+	if w := f.do(t, "POST", path, pause); w.Code != 503 || decode[map[string]string](t, w)["error"] != starting {
+		t.Errorf("the move while starting: %d %s", w.Code, w.Body)
+	}
+	accepting = true
+	if w := f.do(t, "POST", path, pause, func(r *http.Request) { r.Header.Set("Origin", "https://evil.example") }); w.Code != 403 {
+		t.Errorf("the move with a foreign Origin: %d %s", w.Code, w.Body)
+	}
+	if w := f.do(t, "POST", path, `{"action":"x"}`); w.Code != 400 {
+		t.Errorf("the action x: %d %s", w.Code, w.Body)
+	}
+	if h, _ := f.store.InstanceHistory(); len(h) != 0 {
+		t.Fatalf("a refused move wrote an entry: %+v", h)
+	}
+	type answer struct {
+		Error string    `json:"error"`
+		Pause pauseJSON `json:"pause"`
+	}
+	w := f.do(t, "POST", path, pause)
+	if a := decode[answer](t, w); w.Code != 200 || a.Pause.By != "developer" || a.Pause.Since == nil ||
+		len(a.Pause.Moves) != 1 || a.Pause.Moves[0] != (moveJSON{Action: resumeMove, Note: store.NoNote}) {
+		t.Errorf("the pause: %d %s", w.Code, w.Body)
+	}
+	if h, _ := f.store.InstanceHistory(); len(h) != 1 || h[0].Cause != store.CauseDeveloper || h[0].DeveloperPaused.IsZero() {
+		t.Errorf("the history after the pause is %+v", h)
+	}
+	w = f.do(t, "POST", path, pause)
+	if a := decode[answer](t, w); w.Code != 409 || a.Error != "you have paused the instance already" || a.Pause.By != "developer" {
+		t.Errorf("the pause again: %d %s", w.Code, w.Body)
+	}
+	if h, _ := f.store.InstanceHistory(); len(h) != 1 {
+		t.Errorf("the refused pause wrote an entry: %+v", h)
+	}
+	w = f.do(t, "POST", path, resume)
+	if a := decode[answer](t, w); w.Code != 200 || a.Pause.By != "" || a.Pause.Since != nil ||
+		len(a.Pause.Moves) != 1 || a.Pause.Moves[0] != (moveJSON{Action: pauseMove, Note: store.NoNote}) {
+		t.Errorf("the resume: %d %s", w.Code, w.Body)
+	}
+	w = f.do(t, "POST", path, resume)
+	if a := decode[answer](t, w); w.Code != 409 || a.Error != "you have not paused the instance" {
+		t.Errorf("the resume again: %d %s", w.Code, w.Body)
+	}
+	if h, _ := f.store.InstanceHistory(); len(h) != 2 || h[1].Cause != store.CauseDeveloper || !h[1].DeveloperPaused.IsZero() {
+		t.Errorf("the history after the resume is %+v", h)
+	}
+	if _, err := f.store.TurnMergingOff(mergingReason, ""); err != nil {
+		t.Fatal(err)
+	}
+	if w := f.do(t, "POST", path, `{"action":"merging-on"}`); w.Code != 200 {
+		t.Errorf("merging-on: %d %s", w.Code, w.Body)
 	}
 }
 

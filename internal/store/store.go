@@ -22,7 +22,7 @@ import (
 
 // version is the version of the store's shape, kept in the file's
 // PRAGMA user_version. 0 is a file with nothing in it (ADR 0036).
-const version = 20
+const version = 21
 
 // KilnRepo is the name of the one repo of an instance started from its flags,
 // and of every card written before version 16 (ADR 0025).
@@ -416,6 +416,16 @@ ALTER TABLE entries ADD COLUMN proposal INTEGER;`)
 	// NULL on every other card, and on the cards that were there.
 	func(tx *sql.Tx) error {
 		_, err := tx.Exec(`ALTER TABLE cards ADD COLUMN origin INTEGER`)
+		return err
+	},
+	// 20 to 21: the developer's pause (ADR 0055). The column holds the time of
+	// the pause, as RFC 3339 text in UTC (time.RFC3339Nano, as at is), and is
+	// NULL when the developer has not paused the instance, as on every row
+	// from before. The rule's pause stays in paused.
+	func(tx *sql.Tx) error {
+		_, err := tx.Exec(`
+ALTER TABLE instance ADD COLUMN developer_paused TEXT;
+ALTER TABLE instance_entries ADD COLUMN developer_paused TEXT;`)
 		return err
 	},
 }

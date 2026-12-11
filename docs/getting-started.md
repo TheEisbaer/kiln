@@ -353,6 +353,7 @@ echo "the proxy is stopped"
 - A card waits for a run and the core prints that the run asks for more CPUs than the engine has, or a run is killed for its memory: the engine is too small for the repo's runs. Resize it as in step 2.
 - The program's build finds no `go.mod`: Kiln's source is outside your home directory, which colima does not share. Keep `KILN` under your home directory.
 - "Paused" at the top of the screen, with the credential command's error: the command fails, as when the Keychain is locked or its item is missing. Run step 5's check.
+- "You paused the instance": the toolbar's pause button was pressed. Its play button resumes the instance.
 - "Paused", saying that the upstream refused the credential: the key is wrong or expired. Put the right one in, as in step 5.
 - A fetch that asks for a password, or an origin over ssh, which the Azure DevOps commands refuse: set up Git Credential Manager and the https address, as in step 4.
 - The copy's `HEAD` is not `main`: Kiln works only on `main`. Step 4's check says so.

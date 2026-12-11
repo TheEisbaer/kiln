@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/TheEisbaer/kiln/internal/store"
 )
@@ -88,6 +89,13 @@ func TestUIFixtures(t *testing.T) {
 				if want := tiles[p.Card].Headline; p.CardHeadline != want {
 					t.Errorf("proposal %d's card headline is %q, want %q", p.ID, p.CardHeadline, want)
 				}
+			}
+			var since time.Time
+			if b.Pause.Since != nil {
+				since = *b.Pause.Since
+			}
+			if want := pauseOf(store.Pauses{Rule: b.Paused, Developer: since}); !reflect.DeepEqual(b.Pause, want) {
+				t.Errorf("the pause is %+v, want %+v", b.Pause, want)
 			}
 			m := b.Measures
 			want := measures(store.Measures{Merged: m.Merged, Interventions: m.Interventions, Dropped: m.Dropped, NeededFix: m.NeededFix},

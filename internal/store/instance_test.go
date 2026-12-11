@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -131,5 +132,164 @@ func TestMerging(t *testing.T) {
 	}
 	if m, _ := s.Merging(); m != (Merging{}) {
 		t.Errorf("after a reopen: merging %+v, want on", m)
+	}
+}
+
+// TestDeveloperPause pauses the instance as the developer, repeats the pause,
+// resumes, repeats that, and reopens the store.
+func TestDeveloperPause(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "store.db")
+	s := reopen(t, path)
+	if err := s.Pause(); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.Pauses(); err != nil || p.Developer.IsZero() || p.Rule != "" || !p.Hold() {
+		t.Fatalf("after the pause: %+v, %v", p, err)
+	}
+	if err := s.Pause(); !errors.Is(err, ErrRefused) {
+		t.Errorf("a second pause: %v, want ErrRefused", err)
+	}
+	if h := mustInstanceHistory(t, s); len(h) != 1 {
+		t.Fatalf("after a repeated pause the history is %+v", h)
+	}
+	if err := s.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.Pauses(); err != nil || !p.Developer.IsZero() || p.Hold() {
+		t.Fatalf("after the resume: %+v, %v", p, err)
+	}
+	if err := s.Resume(); !errors.Is(err, ErrRefused) {
+		t.Errorf("a second resume: %v, want ErrRefused", err)
+	}
+	check := func(s *Store) {
+		t.Helper()
+		h := mustInstanceHistory(t, s)
+		if len(h) != 2 || h[0].Cause != CauseDeveloper || h[1].Cause != CauseDeveloper ||
+			h[0].DeveloperPaused.IsZero() || !h[1].DeveloperPaused.IsZero() {
+			t.Fatalf("the history is %+v", h)
+		}
+	}
+	check(s)
+	s.Close()
+	s = reopen(t, path)
+	check(s)
+	if p, err := s.Pauses(); err != nil || p.Hold() {
+		t.Errorf("after reopening: %+v, %v", p, err)
+	}
+	if err := s.Pause(); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s = reopen(t, path)
+	if p, err := s.Pauses(); err != nil || p.Developer.IsZero() {
+		t.Errorf("the pause is not kept: %+v, %v", p, err)
+	}
+}
+
+func mustInstanceHistory(t *testing.T, s *Store) []InstanceEntry {
+	t.Helper()
+	h, err := s.InstanceHistory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// TestPauseOneTransaction makes the write of an entry fail, and checks that
+// the state is not written either, for the pause and for the resume.
+func TestPauseOneTransaction(t *testing.T) {
+	s := open(t)
+	block := func() {
+		t.Helper()
+		if _, err := s.db.Exec(`CREATE TEMP TRIGGER no_entry BEFORE INSERT ON instance_entries BEGIN SELECT RAISE(ABORT, 'no entry'); END`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unblock := func() {
+		t.Helper()
+		if _, err := s.db.Exec(`DROP TRIGGER no_entry`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	block()
+	if err := s.Pause(); err == nil {
+		t.Error("the pause succeeded with no entry")
+	}
+	if p, _ := s.Pauses(); !p.Developer.IsZero() {
+		t.Errorf("the pause was written without its entry: %+v", p)
+	}
+	unblock()
+	if err := s.Pause(); err != nil {
+		t.Fatal(err)
+	}
+	block()
+	if err := s.Resume(); err == nil {
+		t.Error("the resume succeeded with no entry")
+	}
+	if p, _ := s.Pauses(); p.Developer.IsZero() {
+		t.Errorf("the resume was written without its entry: %+v", p)
+	}
+	unblock()
+	if h := mustInstanceHistory(t, s); len(h) != 1 {
+		t.Errorf("the history is %+v", h)
+	}
+}
+
+// TestPausesIndependent checks that neither pause starts or ends the other,
+// in both orders, and that every entry holds both.
+func TestPausesIndependent(t *testing.T) {
+	s := open(t)
+	const why, other = "the Claude credential is unavailable: x", "the Claude credential is unavailable: y"
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	setPaused := func(reason string) {
+		t.Helper()
+		if _, err := s.SetPaused(reason); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func(rule string, dev bool) {
+		t.Helper()
+		p, err := s.Pauses()
+		if err != nil || p.Rule != rule || p.Developer.IsZero() == dev {
+			t.Fatalf("the pauses are %+v, %v; want rule %q, developer %v", p, err, rule, dev)
+		}
+	}
+	must(s.Pause())
+	setPaused(why)
+	must(s.Resume())
+	state(why, false)
+	if p, _ := s.Pauses(); !p.Hold() {
+		t.Error("the instance runs while the rule pauses it")
+	}
+	setPaused("")
+	if p, _ := s.Pauses(); p.Hold() {
+		t.Error("the instance is paused with no pause")
+	}
+	setPaused(other)
+	must(s.Pause())
+	setPaused("")
+	state("", true)
+	must(s.Resume())
+	state("", false)
+
+	type shape struct {
+		Cause     Cause
+		Rule, Dev bool
+	}
+	want := []shape{
+		{CauseDeveloper, false, true}, {CauseRule, true, true}, {CauseDeveloper, true, false}, {CauseRule, false, false},
+		{CauseRule, true, false}, {CauseDeveloper, true, true}, {CauseRule, false, true}, {CauseDeveloper, false, false},
+	}
+	var got []shape
+	for _, e := range mustInstanceHistory(t, s) {
+		got = append(got, shape{e.Cause, e.Paused != "", !e.DeveloperPaused.IsZero()})
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the entries are %+v, want %+v", got, want)
 	}
 }

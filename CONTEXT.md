@@ -145,7 +145,7 @@ The state of a card that has stopped and waits for the developer outside the pla
 _Avoid_: Attention, blocked, stuck, needs human
 
 **Paused**:
-The state of an instance in which no runs are started, because something every run depends on is failing.
+The state of an instance in which no runs are started: by the rule, because something every run depends on is failing, or by the developer's own pause.
 _Avoid_: Halted, down, stopped
 
 **Standard**:

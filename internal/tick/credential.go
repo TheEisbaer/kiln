@@ -217,7 +217,11 @@ func (c *core) renew(ctx context.Context) {
 	case changed && reason != "":
 		fmt.Fprintf(c.errOut, "kiln core: paused: %s; no run starts, and the credential command is run again every %s\n", reason, retryEvery)
 	case changed:
-		fmt.Fprintln(c.out, "kiln core: the Claude credential is available again; runs start")
+		again := "runs start"
+		if p, err := c.store.Pauses(); err == nil && !p.Developer.IsZero() {
+			again = "no run starts until the developer resumes the instance"
+		}
+		fmt.Fprintln(c.out, "kiln core: the Claude credential is available again; "+again)
 	}
 	at("renewed")
 }

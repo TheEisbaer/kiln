@@ -173,7 +173,7 @@ ALTER TABLE cards DROP COLUMN fixes;
 ALTER TABLE cards DROP COLUMN work_item;
 ALTER TABLE cards DROP COLUMN repo;
 ALTER TABLE publishes DROP COLUMN feedback_since; DROP TABLE corrections;
-ALTER TABLE cards DROP COLUMN origin; PRAGMA user_version = 11`); err != nil {
+ALTER TABLE cards DROP COLUMN origin; ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 11`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

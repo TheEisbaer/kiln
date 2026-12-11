@@ -25,7 +25,22 @@ type InstanceEntry struct {
 	// is on; Failed is the commit of the failed update.
 	MergingOff string
 	Failed     string
+	// DeveloperPaused is when the developer paused the instance, if their
+	// pause holds from then on; zero when it does not.
+	DeveloperPaused time.Time
 }
+
+// Pauses are the instance's two pauses, which are independent: the rule's
+// and the developer's.
+type Pauses struct {
+	// Rule is the reason the rule paused the instance, or "".
+	Rule string
+	// Developer is when the developer paused the instance, or the zero time.
+	Developer time.Time
+}
+
+// Hold reports whether either pause holds.
+func (p Pauses) Hold() bool { return p.Rule != "" || !p.Developer.IsZero() }
 
 // Merging is whether automatic merging is on.
 type Merging struct {
@@ -44,6 +59,23 @@ func (s *Store) Paused() (string, error) {
 	return why.String, err
 }
 
+// Pauses reads both pauses.
+func (s *Store) Pauses() (Pauses, error) {
+	var why, dev sql.NullString
+	if err := s.db.QueryRow(`SELECT paused, developer_paused FROM instance`).Scan(&why, &dev); err != nil {
+		return Pauses{}, err
+	}
+	p := Pauses{Rule: why.String}
+	if dev.Valid {
+		t, err := time.Parse(time.RFC3339Nano, dev.String)
+		if err != nil {
+			return Pauses{}, err
+		}
+		p.Developer = t
+	}
+	return p, nil
+}
+
 // Merging reads whether automatic merging is on.
 func (s *Store) Merging() (Merging, error) {
 	var off, failed sql.NullString
@@ -55,8 +87,8 @@ func (s *Store) Merging() (Merging, error) {
 // in tx, after a change.
 func instanceEntry(tx *sql.Tx, cause Cause) error {
 	at := time.Now().UTC().Format(time.RFC3339Nano)
-	_, err := tx.Exec(`INSERT INTO instance_entries (at, cause, paused, merging_off, failed_update)
-SELECT ?, ?, paused, merging_off, failed_update FROM instance`, at, string(cause))
+	_, err := tx.Exec(`INSERT INTO instance_entries (at, cause, paused, merging_off, failed_update, developer_paused)
+SELECT ?, ?, paused, merging_off, failed_update, developer_paused FROM instance`, at, string(cause))
 	return err
 }
 
@@ -146,9 +178,60 @@ func (s *Store) TurnMergingOn() error {
 	return tx.Commit()
 }
 
+// Pause is the developer's pause of the instance. The state and its entry are
+// written in one transaction; while the developer's pause holds it is refused
+// with ErrRefused and writes nothing. It never touches the rule's pause.
+func (s *Store) Pause() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var was sql.NullString
+	if err := tx.QueryRow(`SELECT developer_paused FROM instance`).Scan(&was); err != nil {
+		return err
+	}
+	if was.Valid {
+		return fmt.Errorf("%w: the developer has paused the instance already", ErrRefused)
+	}
+	if _, err := tx.Exec(`UPDATE instance SET developer_paused = ?`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		return err
+	}
+	if err := instanceEntry(tx, CauseDeveloper); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Resume is the developer's move that ends their pause. The state and its
+// entry are written in one transaction; without the developer's pause it is
+// refused with ErrRefused and writes nothing. It never touches the rule's
+// pause.
+func (s *Store) Resume() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var was sql.NullString
+	if err := tx.QueryRow(`SELECT developer_paused FROM instance`).Scan(&was); err != nil {
+		return err
+	}
+	if !was.Valid {
+		return fmt.Errorf("%w: the developer has not paused the instance", ErrRefused)
+	}
+	if _, err := tx.Exec(`UPDATE instance SET developer_paused = NULL`); err != nil {
+		return err
+	}
+	if err := instanceEntry(tx, CauseDeveloper); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // InstanceHistory reads the instance's entries, in the order of their numbers.
 func (s *Store) InstanceHistory() ([]InstanceEntry, error) {
-	rows, err := s.db.Query(`SELECT number, at, cause, paused, merging_off, failed_update FROM instance_entries ORDER BY number`)
+	rows, err := s.db.Query(`SELECT number, at, cause, paused, merging_off, failed_update, developer_paused FROM instance_entries ORDER BY number`)
 	if err != nil {
 		return nil, err
 	}
@@ -157,14 +240,19 @@ func (s *Store) InstanceHistory() ([]InstanceEntry, error) {
 	for rows.Next() {
 		var e InstanceEntry
 		var at, cause string
-		var why, off, failed sql.NullString
-		if err := rows.Scan(&e.Number, &at, &cause, &why, &off, &failed); err != nil {
+		var why, off, failed, dev sql.NullString
+		if err := rows.Scan(&e.Number, &at, &cause, &why, &off, &failed, &dev); err != nil {
 			return nil, err
 		}
 		if e.At, err = time.Parse(time.RFC3339Nano, at); err != nil {
 			return nil, err
 		}
 		e.Cause, e.Paused, e.MergingOff, e.Failed = Cause(cause), why.String, off.String, failed.String
+		if dev.Valid {
+			if e.DeveloperPaused, err = time.Parse(time.RFC3339Nano, dev.String); err != nil {
+				return nil, err
+			}
+		}
 		entries = append(entries, e)
 	}
 	return entries, rows.Err()

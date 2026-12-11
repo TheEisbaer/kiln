@@ -233,7 +233,7 @@ func TestFetchPerRepo(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer func() { cancel(); r.c.followers.Wait() }()
-	fetch := r.c.fetchFor([]int64{card.ID}, map[int64]string{}, "")
+	fetch := r.c.fetchFor([]int64{card.ID}, map[int64]string{}, false)
 	if !fetch["second"] || fetch[store.KilnRepo] {
 		t.Fatalf("the tick fetches %v, want second only", fetch)
 	}
@@ -250,10 +250,10 @@ func TestFetchPerRepo(t *testing.T) {
 		t.Errorf("Kiln's own repo had %d rounds of fetching", n)
 	}
 	// A paused instance, and a card with its run in flight, fetch nothing.
-	if f := r.c.fetchFor([]int64{card.ID}, map[int64]string{}, "paused"); len(f) != 0 {
+	if f := r.c.fetchFor([]int64{card.ID}, map[int64]string{}, true); len(f) != 0 {
 		t.Errorf("a paused instance fetches %v", f)
 	}
-	if f := r.c.fetchFor([]int64{card.ID}, map[int64]string{card.ID: "ab12cd34-1-1"}, ""); len(f) != 0 {
+	if f := r.c.fetchFor([]int64{card.ID}, map[int64]string{card.ID: "ab12cd34-1-1"}, false); len(f) != 0 {
 		t.Errorf("a card with its run in flight fetches %v", f)
 	}
 }
@@ -271,7 +271,7 @@ func TestFetchWaitIsForAllRepos(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer func() { cancel(); r.c.followers.Wait() }()
-	fetch := r.c.fetchFor([]int64{kiln.ID, second.ID}, map[int64]string{}, "")
+	fetch := r.c.fetchFor([]int64{kiln.ID, second.ID}, map[int64]string{}, false)
 	if !fetch["second"] || !fetch[store.KilnRepo] {
 		t.Fatalf("the tick fetches %v, want both repos", fetch)
 	}
