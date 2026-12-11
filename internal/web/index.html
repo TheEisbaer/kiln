@@ -312,6 +312,7 @@ button:disabled { opacity: .55; cursor: default; }
 .infobar.info .ico { color: var(--accent); }
 .banners .sec, .inbox .sec { color: var(--label-2); }
 #merging .err { flex: 1 0 100%; color: var(--amber-ink); }
+#not-built .why { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
 
 /* A small button in a row or a banner: gray, its main action with accent
    text (rule 4), a drop with red text. */
@@ -836,6 +837,7 @@ dialog.sheet::backdrop { transition: opacity .2s ease; }
 <div id="banners" class="banners">
 <div id="paused" class="banner" role="status" hidden></div>
 <div id="merging" class="infobar warn" role="status" hidden></div>
+<div id="not-built" class="infobar warn" role="status" hidden></div>
 <div id="offline" class="infobar bad" role="status" hidden><div><b>The core does not answer.</b> <span class="sec">Trying again every 2 seconds.</span></div></div>
 <div id="stale" class="infobar info" role="status" hidden><div><b>Kiln serves another version of this page.</b> <span class="sec">This window shows the version before.</span></div><button type="button" class="small-btn" id="reload">Reload now</button></div>
 </div>
@@ -1714,6 +1716,7 @@ function drawBoard(b) {
   renderRepoField(repos);
   renderPaused(b.paused);
   renderMerging(b.merging_off);
+  renderNotBuilt(b.update_not_built, b.version);
   const ids = new Set();
   const per = Object.fromEntries(STAGES.map(([s]) => [s, []]));
   for (const c of b.cards) {
@@ -3581,6 +3584,28 @@ function renderMerging(m) {
   b.type = "button";
   b.addEventListener("click", () => turnMergingOn(box, b));
   box.append(icon("merge"), text, b);
+}
+
+// The update's build that failed in this core's life: the banner says which
+// commit, why in its first line, the whole error on hover, and that Kiln goes
+// on as it runs. Kiln has no move that builds it again.
+let notBuiltKey = "null";
+function renderNotBuilt(n, version) {
+  const key = JSON.stringify([n || null, version]);
+  if (key === notBuiltKey) return;
+  notBuiltKey = key;
+  const box = $("not-built");
+  box.replaceChildren();
+  box.hidden = !n;
+  if (!n) return;
+  const short = n.commit.slice(0, 12);
+  const as = version ? version.slice(0, 12) : "the core built by hand";
+  const text = el("div");
+  const why = el("div", "why sec", sentence(n.reason.split("\n")[0]));
+  why.title = n.reason;
+  text.append(el("b", null, "The update to " + short + " was not built."), document.createTextNode(" "),
+    el("span", "sec", "Kiln goes on as " + as + ", and tries again once main moves past " + short + " or the core is started again."), why);
+  box.append(icon("warning"), text);
 }
 
 async function turnMergingOn(box, button) {

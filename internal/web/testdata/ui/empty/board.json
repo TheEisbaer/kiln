@@ -12,6 +12,7 @@
 "now":"2026-12-08T10:00:00Z",
 "paused":"",
 "merging_off":null,
+"update_not_built":null,
 "cards":[],
 "proposals":[],
 "measures":{"merged":0,"interventions":0,"per_merged":null,"dropped":0,"needed_fix":0,"proposals":{"made":0,"accepted":0,"dismissed":0}}
