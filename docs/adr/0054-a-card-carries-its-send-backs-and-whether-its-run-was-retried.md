@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded in part by ADR 0063
 ---
 
 # A card carries its number of send-backs and whether its run was retried
+
+> Revised in part by ADR 0063: of the returns from the Git host, only a failed check counts as a send-back. A conflict with main counts as a collision, apart from the send-backs and with a bound of three, and the number of collisions is a third small fact on the card.
 
 Three rules need to know something about a card's past: the loop stops after two send-backs (ADR 0015), a failed run is retried once (ADR 0016), and implement moves to a stronger model after a send-back (ADR 0030). A card's state was two closed lists (ADR 0043), and the history is never read to decide what to do (ADR 0042), so nothing said where these facts live.
 

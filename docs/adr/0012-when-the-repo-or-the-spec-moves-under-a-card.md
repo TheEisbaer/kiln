@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded in part by ADR 0063
 ---
 
 # A moving repo sends a card back to implement; a spec that cannot be built sends it back to spec
+
+> Revised in part by ADR 0063: a card that cannot merge because of a conflict with main returns to implement as a collision, counted apart from the send-backs; for a failed required check it returns as a send-back, as before.
 
 The target repo keeps changing while a card is in progress. Kiln reacts only when something is actually wrong, and uses the stages it already has instead of separate machinery. Keeping every branch current all the time is machinery of its own, and it still ends in conflicts that need the developer.
 
