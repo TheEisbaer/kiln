@@ -804,6 +804,7 @@ dialog.sheet::backdrop { transition: opacity .2s ease; }
 @starting-style {
   dialog.sheet[open]::backdrop { opacity: 0; }
 }
+@media (prefers-reduced-motion: reduce) { .tb-btn:active { transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   *:not(.inspector, dialog.sheet), *::before, *::after { animation: none !important; transition: none !important; }
   .inspector { transform: none; opacity: 0; transition: opacity .2s ease, visibility .2s; }
@@ -830,6 +831,7 @@ dialog.sheet::backdrop { transition: opacity .2s ease; }
   <div class="tb-title" id="tb-title"></div>
   <div class="tb-spacer"></div>
   <div class="tb-group">
+    <button id="pause" class="tb-btn" type="button"></button>
     <button id="new" class="tb-btn" type="button" title="New card (⌘N)" aria-label="New card"></button>
   </div>
   <label class="search" id="search"><input id="q" type="search" placeholder="Search" aria-label="Search cards" autocomplete="off" spellcheck="false"></label>
@@ -1126,6 +1128,9 @@ const ICONS = {
   ],
   // play
   play: ["M232.4,114.49,88.32,26.35a16,16,0,0,0-16.2-.3A15.86,15.86,0,0,0,64,39.87V216.13A15.94,15.94,0,0,0,80,232a16.07,16.07,0,0,0,8.36-2.35L232.4,141.51a15.81,15.81,0,0,0,0-27ZM80,215.94V40l143.83,88Z"],
+  // pause
+  pause: ["M200,32H160a16,16,0,0,0-16,16V208a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm0,176H160V48h40ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Zm0,176H56V48H96Z",
+    "M216,48V208a16,16,0,0,1-16,16H160a16,16,0,0,1-16-16V48a16,16,0,0,1,16-16h40A16,16,0,0,1,216,48ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Z"],
   // clock-counter-clockwise
   history: ["M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z"],
   // code
@@ -1333,6 +1338,7 @@ function tickClocks() {
   for (const e of document.querySelectorAll(".elapsed[data-since]")) e.textContent = duration(sinceNow(e.dataset.since));
   for (const e of document.querySelectorAll(".t-state .when[data-since]")) e.textContent = duration(sinceNow(e.dataset.since));
   for (const e of document.querySelectorAll(".bits > .when[data-since]")) writeClock(e);
+  for (const e of document.querySelectorAll("#paused .when[data-since]")) writeClock(e);
 }
 
 function clock(d) {
@@ -1512,11 +1518,13 @@ function renderSidebar(b) {
     box.append(el("div", "sb-head", "Repos"));
     for (const [name, copy, count] of per) box.append(sbItem("repo:" + name, "repo", false, name, count, false, name + SEP + copy));
   });
-  // A paused instance starts no run; the reason says why.
-  sidebarPart("state", [b.paused], () => {
+  // A paused instance starts no run; the tooltip says who paused it, and why.
+  sidebarPart("state", [b.paused, b.pause.by], () => {
     const st = $("state");
-    st.replaceChildren(el("i", "lamp" + (b.paused ? " paused" : "")), el("span", null, b.paused ? "Paused" : "Running"));
-    st.title = b.paused || "";
+    const on = b.pause.by !== "";
+    st.replaceChildren(el("i", "lamp" + (on ? " paused" : "")), el("span", null, on ? "Paused" : "Running"));
+    const you = "You paused the instance; no run starts until you resume it.";
+    st.title = b.pause.by === "developer" ? you : b.pause.by === "both" ? you + "\n" + sentence(b.paused) : b.paused || "";
   });
   // The limits: the instance's, then each repo's, the fullest first (ADR 0014).
   const inst = b.instance_limit;
@@ -1715,7 +1723,8 @@ function drawBoard(b) {
     $("content").classList.add("inbox-wrap");
   }
   renderRepoField(repos);
-  renderPaused(b.paused);
+  renderPauseButton(b.pause);
+  renderPaused(b.paused, b.pause);
   renderMerging(b.merging_off);
   renderNotBuilt(b.update_not_built, b.version);
   const ids = new Set();
@@ -3548,19 +3557,56 @@ async function addCard() {
 
 // Asking
 
-// A paused instance starts no run; the banner says why. Kiln has no move
-// of its own that resumes it (ADR 0023).
+// A paused instance starts no run; the banner says who paused it, and why.
+// It has no button: the toolbar's play button resumes the developer's pause
+// (ADR 0055), and the rule's pause ends by itself.
 let pausedKey = null;
-function renderPaused(paused) {
-  if (paused === pausedKey) return;
-  pausedKey = paused;
+function renderPaused(paused, pause) {
+  const key = JSON.stringify([paused, pause.by, pause.since]);
+  if (key === pausedKey) return;
+  pausedKey = key;
   const box = $("paused");
-  box.hidden = !paused;
+  box.hidden = pause.by === "";
   box.replaceChildren();
-  if (!paused) return;
+  if (pause.by === "") return;
   const text = el("div");
-  text.append(el("b", null, "The instance is paused."), document.createTextNode(" "), el("span", "sec", sentence(paused)));
-  box.append(icon("warning", true), text);
+  if (pause.by === "rule") {
+    text.append(el("b", null, "The instance is paused."), document.createTextNode(" "), el("span", "sec", sentence(paused)));
+    box.append(icon("warning", true), text);
+    return;
+  }
+  const head = el("b", null, "You paused the instance ");
+  head.append(clockBit(pause.since, "aged"), document.createTextNode("."));
+  const more = "No run starts until you resume it. " + (pause.by === "both" ? "Kiln has paused it as well: " + sentence(paused) : "Runs in flight go on to their end.");
+  text.append(head, document.createTextNode(" "), el("span", "sec", more));
+  box.append(icon("pause", true), text);
+}
+
+// The toolbar's button: one control that toggles the developer's pause, its
+// state in its icon and title. It is built again only when its move changes.
+let pauseKey = null;
+function renderPauseButton(pause) {
+  const move = pause.moves[0].action;
+  if (move === pauseKey) return;
+  pauseKey = move;
+  const b = $("pause");
+  const title = move === "resume" ? "Resume the instance" : "Pause the instance";
+  b.replaceChildren(icon(move === "resume" ? "play" : "pause"));
+  b.title = title;
+  b.setAttribute("aria-label", title);
+}
+
+async function togglePause() {
+  const b = $("pause");
+  b.disabled = true;
+  try {
+    await api("POST", "/api/instance/decide", { action: pauseKey });
+    setOnline(true);
+  } catch (e) {
+    setOnline(false);
+  }
+  b.disabled = false;
+  refreshBoard().catch(() => {});
 }
 
 // Automatic merging off after a failed update (ADR 0019, rule 3): the banner
@@ -3712,6 +3758,7 @@ $("q").addEventListener("keydown", (e) => {
   view.q = "";
   draw();
 });
+$("pause").addEventListener("click", togglePause);
 $("new").addEventListener("click", openDialog);
 $("d-cancel").addEventListener("click", () => $("dialog").close());
 // The sheet gives focus back to "New card" when it closes; no ring is left on it.

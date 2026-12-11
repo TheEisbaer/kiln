@@ -247,16 +247,16 @@ func TestNewerStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("PRAGMA user_version = 21"); err != nil {
+	if _, err := db.Exec("PRAGMA user_version = 22"); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
 
 	_, err = Open(path)
 	if err == nil {
-		t.Fatal("a store of version 21 was opened")
+		t.Fatal("a store of version 22 was opened")
 	}
-	if msg := err.Error(); !strings.Contains(msg, "version 21") || !strings.Contains(msg, "version 20") {
+	if msg := err.Error(); !strings.Contains(msg, "version 22") || !strings.Contains(msg, "version 21") {
 		t.Errorf("the message %q does not name both versions", msg)
 	}
 
@@ -272,8 +272,8 @@ func TestNewerStore(t *testing.T) {
 	if err := db.QueryRow("SELECT count(*) FROM sqlite_master").Scan(&tables); err != nil {
 		t.Fatal(err)
 	}
-	if v != 21 || tables != 0 {
-		t.Errorf("after the refusal: version %d with %d tables, want 21 and 0", v, tables)
+	if v != 22 || tables != 0 {
+		t.Errorf("after the refusal: version %d with %d tables, want 22 and 0", v, tables)
 	}
 }
 
@@ -848,7 +848,7 @@ func TestMigrateV2(t *testing.T) {
 	keep := func(d string, migrated bool) string {
 		var out []string
 		for _, line := range strings.Split(d, "\n") {
-			if migrated && line == "ab12cd34 | <nil> | <nil> | <nil>" { // the instance's row, not paused, merging on
+			if migrated && line == "ab12cd34 | <nil> | <nil> | <nil> | <nil>" { // the instance's row, not paused, merging on
 				line = "ab12cd34"
 			}
 			if migrated && strings.HasPrefix(line, "ab12cd34-") { // a run's row
@@ -1000,7 +1000,7 @@ func TestMigrateV3(t *testing.T) {
 	keep := func(d string, migrated bool) string {
 		var out []string
 		for _, line := range strings.Split(d, "\n") {
-			if migrated && line == "ab12cd34 | <nil> | <nil> | <nil>" { // the instance's row, not paused, merging on
+			if migrated && line == "ab12cd34 | <nil> | <nil> | <nil> | <nil>" { // the instance's row, not paused, merging on
 				line = "ab12cd34"
 			}
 			if migrated && strings.HasPrefix(line, "ab12cd34-") { // a run's row
@@ -1203,8 +1203,8 @@ func userVersion(t *testing.T, s *Store) int {
 func TestMigrate(t *testing.T) {
 	path := makeV1(t)
 	s := reopen(t, path)
-	if v := userVersion(t, s); v != version || version != 20 {
-		t.Fatalf("the store is version %d after Open, want 20", v)
+	if v := userVersion(t, s); v != version || version != 21 {
+		t.Fatalf("the store is version %d after Open, want 21", v)
 	}
 	// What version 1 held is still there, and has no run or reason, and no
 	// send-back.
@@ -1280,7 +1280,7 @@ ALTER TABLE cards DROP COLUMN fixes;
 ALTER TABLE cards DROP COLUMN work_item;
 ALTER TABLE cards DROP COLUMN repo;
 ALTER TABLE publishes DROP COLUMN feedback_since; DROP TABLE corrections;
-ALTER TABLE cards DROP COLUMN origin; PRAGMA user_version = 9`); err != nil {
+ALTER TABLE cards DROP COLUMN origin; ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 9`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -2152,7 +2152,7 @@ func TestMigrateV18(t *testing.T) {
 	mustDecide(c3.ID, ToSpec, "")
 
 	// Back to version 18: no table.
-	if _, err := s.db.Exec(`ALTER TABLE cards DROP COLUMN origin; DROP TABLE corrections; PRAGMA user_version = 18`); err != nil {
+	if _, err := s.db.Exec(`ALTER TABLE cards DROP COLUMN origin; DROP TABLE corrections; ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 18`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -2173,8 +2173,8 @@ func TestMigrateV18(t *testing.T) {
 	}
 
 	s = reopen(t, path)
-	if v := userVersion(t, s); v != 20 {
-		t.Fatalf("the store is version %d, want 20", v)
+	if v := userVersion(t, s); v != 21 {
+		t.Fatalf("the store is version %d, want 21", v)
 	}
 	got, err := s.Corrections(c1.ID)
 	want := []Correction{
@@ -2240,5 +2240,59 @@ func TestReviews(t *testing.T) {
 	}
 	if got, err := s.Reviews(card.ID); err != nil || len(got) != 1 || got[0].Commit != "ee" {
 		t.Errorf("after the newer spec Reviews is %+v (%v)", got, err)
+	}
+}
+
+// TestMigrateV20 moves a store of version 20 forward: the developer's pause
+// is added to the instance and its entries, empty for what was there.
+func TestMigrateV20(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "store.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const why = "the Claude credential is unavailable: x"
+	if _, err := s.SetPaused(why); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TurnMergingOff("the update failed", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`ALTER TABLE instance DROP COLUMN developer_paused; ALTER TABLE instance_entries DROP COLUMN developer_paused; PRAGMA user_version = 20`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	before := dump(t, path)
+
+	func() {
+		defer func() { afterMigration = nil }()
+		afterMigration = func() { panic("killed") }
+		defer func() {
+			if r := recover(); r == nil {
+				t.Error("the move forward was not stopped")
+			}
+		}()
+		Open(path)
+	}()
+	if got := dump(t, path); got != before || !strings.HasPrefix(got, "version 20\n") {
+		t.Fatalf("after a kill the store is\n%s\nwas\n%s", got, before)
+	}
+
+	s = reopen(t, path)
+	if v := userVersion(t, s); v != 21 {
+		t.Fatalf("the store is version %d, want 21", v)
+	}
+	h := mustInstanceHistory(t, s)
+	if len(h) != 2 || !h[0].DeveloperPaused.IsZero() || !h[1].DeveloperPaused.IsZero() {
+		t.Errorf("the old entries are %+v", h)
+	}
+	if got, err := s.Paused(); err != nil || got != why {
+		t.Errorf("paused is %q, %v", got, err)
+	}
+	if m, err := s.Merging(); err != nil || m.Off != "the update failed" {
+		t.Errorf("merging is %+v, %v", m, err)
+	}
+	if got, want := shape(t, s), shape(t, open(t)); !reflect.DeepEqual(got, want) {
+		t.Errorf("a migrated store differs from a new one:\n%v\n%v", got, want)
 	}
 }

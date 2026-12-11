@@ -875,10 +875,12 @@ func (c *core) tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	paused, err := c.store.Paused()
+	pauses, err := c.store.Pauses()
 	if err != nil {
 		return err
 	}
+	// Either pause, the rule's or the developer's, holds back every start.
+	paused := pauses.Hold()
 	// Runs start from main as their repo's origin has it.
 	if err := c.atHostRound(ctx, c.fetchFor(cards, inFlight, paused)); err != nil {
 		if ctx.Err() != nil {
@@ -910,7 +912,7 @@ func (c *core) tick(ctx context.Context) error {
 		if c.follows(id) {
 			continue
 		}
-		f, err := c.card(ctx, id, paused == "" && (busy[id] || len(busy) < c.Runs))
+		f, err := c.card(ctx, id, !paused && (busy[id] || len(busy) < c.Runs))
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -930,12 +932,12 @@ func (c *core) tick(ctx context.Context) error {
 
 // fetchFor are the names of the repos whose main is fetched before runs
 // start: those of the cards that wait for a run and have none in flight,
-// while the instance is not paused. A card that cannot be read, or whose repo
+// while no pause holds. A card that cannot be read, or whose repo
 // the instance does not have, adds none; the tick says why when it takes the
 // card.
-func (c *core) fetchFor(cards []int64, inFlight map[int64]string, paused string) map[string]bool {
+func (c *core) fetchFor(cards []int64, inFlight map[int64]string, paused bool) map[string]bool {
 	fetch := map[string]bool{}
-	if paused != "" {
+	if paused {
 		return fetch
 	}
 	for _, id := range cards {

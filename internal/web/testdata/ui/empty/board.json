@@ -11,6 +11,7 @@
 "runs":2,
 "now":"2026-12-08T10:00:00Z",
 "paused":"",
+"pause":{"by":"","since":null,"moves":[{"action":"pause","note":"none"}]},
 "merging_off":null,
 "update_not_built":null,
 "cards":[],

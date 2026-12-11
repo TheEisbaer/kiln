@@ -393,6 +393,9 @@ type (
 		// Paused is why the instance is paused, empty when it is not: then
 		// no run starts (ADR 0016, ADR 0055).
 		Paused string `json:"paused"`
+		// Pause says who paused the instance and since when, and the one
+		// move the toolbar's button makes (ADR 0055).
+		Pause pauseJSON `json:"pause"`
 		// MergingOff is set while automatic merging is off after a failed
 		// update, and null while it is on (ADR 0019, rule 3).
 		MergingOff *mergingJSON `json:"merging_off"`
@@ -818,7 +821,7 @@ func (h *handler) board(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	paused, err := h.store.Paused()
+	pauses, err := h.store.Pauses()
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
@@ -840,7 +843,7 @@ func (h *handler) board(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	b := boardJSON{Instance: h.info.Instance, Build: h.buildNow(), Version: h.info.Version, Repo: h.info.Repo, Models: h.models(), Runs: h.info.Runs, Now: time.Now().UTC(),
-		Repos: []repoJSON{}, Paused: paused, MergingOff: merging, UpdateNotBuilt: notBuilt, Cards: []tileJSON{}, Proposals: []proposalJSON{}}
+		Repos: []repoJSON{}, Paused: pauses.Rule, Pause: pauseOf(pauses), MergingOff: merging, UpdateNotBuilt: notBuilt, Cards: []tileJSON{}, Proposals: []proposalJSON{}}
 	busy := map[string]int{}
 	b.InstanceLimit.Limit = h.info.Limits.OfInstance()
 	for _, c := range cards {
@@ -1414,14 +1417,56 @@ func (h *handler) mergingOff() (*mergingJSON, error) {
 	return &mergingJSON{Reason: m.Off, Failed: m.Failed, Moves: []moveJSON{{Action: mergingOn, Note: store.NoNote}}}, nil
 }
 
+// The developer's moves that pause the instance and resume it (ADR 0055).
+const (
+	pauseMove  store.Action = "pause"
+	resumeMove store.Action = "resume"
+)
+
+// pauseJSON is who paused the instance, since when the developer did, and the
+// one move the toolbar's button makes.
+type pauseJSON struct {
+	// By is "" when nothing pauses the instance, "rule", "developer" or "both".
+	By string `json:"by"`
+	// Since is when the developer paused the instance; null without their pause.
+	Since *time.Time `json:"since"`
+	Moves []moveJSON `json:"moves"`
+}
+
+// pauseOf is the board's state of the instance's pauses. The move is the
+// developer's, whatever the rule's pause.
+func pauseOf(p store.Pauses) pauseJSON {
+	out := pauseJSON{Moves: []moveJSON{{Action: pauseMove, Note: store.NoNote}}}
+	switch {
+	case p.Rule != "" && !p.Developer.IsZero():
+		out.By = "both"
+	case p.Rule != "":
+		out.By = "rule"
+	case !p.Developer.IsZero():
+		out.By = "developer"
+	}
+	if !p.Developer.IsZero() {
+		since := p.Developer
+		out.Since = &since
+		out.Moves[0].Action = resumeMove
+	}
+	return out
+}
+
 // decideInstance makes a move of the developer's on the instance: turning
-// automatic merging on again after a failed update (ADR 0019, rule 3).
+// automatic merging on again after a failed update (ADR 0019, rule 3), and
+// pausing it and resuming it (ADR 0055).
 func (h *handler) decideInstance(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Action store.Action `json:"action"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Action != mergingOn {
-		fail(w, http.StatusBadRequest, `the body must be {"action": "merging-on"}`)
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil ||
+		(body.Action != mergingOn && body.Action != pauseMove && body.Action != resumeMove) {
+		fail(w, http.StatusBadRequest, `the body must be {"action": "merging-on"}, {"action": "pause"} or {"action": "resume"}`)
+		return
+	}
+	if body.Action != mergingOn {
+		h.decidePause(w, body.Action)
 		return
 	}
 	err := h.store.TurnMergingOn()
@@ -1439,6 +1484,32 @@ func (h *handler) decideInstance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, map[string]any{"merging_off": merging})
+}
+
+// decidePause makes the developer's pause or resume.
+func (h *handler) decidePause(w http.ResponseWriter, action store.Action) {
+	var err error
+	refusal := "you have paused the instance already"
+	if action == pauseMove {
+		err = h.store.Pause()
+	} else {
+		err = h.store.Resume()
+		refusal = "you have not paused the instance"
+	}
+	if err != nil && !errors.Is(err, store.ErrRefused) {
+		fail(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	pauses, perr := h.store.Pauses()
+	if perr != nil {
+		fail(w, http.StatusInternalServerError, perr.Error())
+		return
+	}
+	if err != nil {
+		reply(w, http.StatusConflict, map[string]any{"error": refusal, "pause": pauseOf(pauses)})
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"pause": pauseOf(pauses)})
 }
 
 // refuse answers a move that is refused with 409: the sentence, the card's
