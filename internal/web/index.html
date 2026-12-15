@@ -599,10 +599,6 @@ pre.output.comment { max-height: none; overflow: visible; white-space: pre-wrap;
 .section > h2 .ico { width: 13px; height: 13px; }
 .section > h2 .elapsed { margin-left: auto; color: var(--label); }
 .section > h2 .sub { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--faint); font-family: var(--mono); font-size: 11.5px; }
-.cardtext {
-  background: var(--content-2); border-radius: var(--radius-group); padding: 12px 14px;
-  overflow-wrap: anywhere; white-space: pre-wrap; margin: 0; font: inherit; line-height: 1.5;
-}
 .live-head { display: flex; align-items: center; gap: 10px; padding: 0 0 6px; font-size: var(--fs-12); color: var(--label-2); }
 .live-head .mono { color: var(--label-3); overflow-wrap: anywhere; min-width: 0; }
 .feed { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; scrollbar-gutter: stable; font-size: var(--fs-12); }
@@ -616,6 +612,7 @@ pre.output.comment { max-height: none; overflow: visible; white-space: pre-wrap;
 
 /* A document */
 .doc { background: var(--content-2); border-radius: var(--radius-group); padding: 12px 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.doc .plain { white-space: pre-wrap; } /* a text shown as written */
 .doc > :first-child, .doc > .md > :first-child { margin-top: 0; }
 .doc > :last-child, .doc > .md > :last-child { margin-bottom: 0; }
 /* The documents: a segmented control of the kinds, as the tabs' strip but
@@ -878,7 +875,7 @@ dialog.sheet::backdrop { transition: opacity .2s ease; }
       </dl>
       <div id="p-note"></div>
       <div id="p-findings"></div>
-      <div class="section"><h2 id="p-h-card">The card</h2><pre class="cardtext" id="p-text"></pre></div>
+      <div class="section"><h2 id="p-h-card">The card</h2><div class="doc" id="p-text"></div></div>
       <div class="section"><h2 id="p-h-history">History</h2><ol class="hist" id="p-history"></ol></div>
     </div>
     <div class="cv-panel" role="tabpanel" id="p-panel-comments" aria-labelledby="p-tab-comments" tabindex="0" hidden><div id="p-comments"></div></div>
@@ -2132,12 +2129,20 @@ async function sendDismiss(id) {
 // that grows with the square of a long line's length, such as one of unclosed [.
 const LONG = 5000;
 
+// withBreaks appends text as text nodes, with a <br> for each newline.
+function withBreaks(parent, text) {
+  text.split("\n").forEach((part, k) => {
+    if (k) parent.append(el("br"));
+    if (part) parent.append(document.createTextNode(part));
+  });
+}
+
 function inline(parent, text) {
   if (text.length > LONG) { parent.append(document.createTextNode(text)); return; }
   const re = /(`+)([\s\S]*?[^`])\1(?!`)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|\[([^\]\n]+)\]\(([^)\s]+)\)|(?<![\w*])\*(?!\s)([^*\n]+?)\*(?![\w*])|(?<![\w_])_(?!\s)([^_\n]+?)_(?![\w_])|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])/g;
   let last = 0, m;
   while ((m = re.exec(text))) {
-    if (m.index > last) parent.append(document.createTextNode(text.slice(last, m.index)));
+    if (m.index > last) withBreaks(parent, text.slice(last, m.index));
     if (m[1]) parent.append(el("code", null, m[2].replace(/^ (.*) $/, "$1")));
     else if (m[3] !== undefined || m[4] !== undefined) { const s = el("strong"); inline(s, m[3] ?? m[4]); parent.append(s); }
     else if (m[5] !== undefined) parent.append(link(m[5], m[6]));
@@ -2145,7 +2150,7 @@ function inline(parent, text) {
     else if (m[9]) parent.append(link(m[9], m[9]));
     last = re.lastIndex;
   }
-  if (last < text.length) parent.append(document.createTextNode(text.slice(last)));
+  if (last < text.length) withBreaks(parent, text.slice(last));
 }
 
 // A link is followed only by a click, in a new tab, and only to http or https.
@@ -2184,14 +2189,16 @@ function startsBlock(lines, i) {
     (l.includes("|") && i + 1 < lines.length && RE.sep.test(lines[i + 1]) && lines[i + 1].includes("-"));
 }
 
-function markdown(src) {
+// markdown renders src; with breaks, a single newline in a paragraph or a list
+// item is a line break, as GitHub shows an issue's text.
+function markdown(src, breaks) {
   const root = el("div", "md");
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
-  blocks(root, lines);
+  blocks(root, lines, breaks);
   return root;
 }
 
-function blocks(root, lines) {
+function blocks(root, lines, breaks) {
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
@@ -2241,24 +2248,24 @@ function blocks(root, lines) {
       const inner = [];
       while (i < lines.length && (m = lines[i].match(RE.quote))) { inner.push(m[1]); i++; }
       const q = el("blockquote");
-      blocks(q, inner);
+      blocks(q, inner, breaks);
       root.append(q);
       continue;
     }
-    if (RE.item.test(line)) { i = list(root, lines, i); continue; }
+    if (RE.item.test(line)) { i = list(root, lines, i, breaks); continue; }
     const para = [];
     while (i < lines.length && lines[i].trim() && (para.length === 0 || !startsBlock(lines, i))) para.push(lines[i++].trim());
     const p = el("p");
-    const joined = para.join(" ");
+    const joined = para.join(breaks ? "\n" : " ");
     if (joined.length <= LONG) inline(p, joined);
-    else para.forEach((l, k) => { if (k) p.append(document.createTextNode(" ")); inline(p, l); });
+    else para.forEach((l, k) => { if (k) p.append(breaks ? el("br") : document.createTextNode(" ")); inline(p, l); });
     root.append(p);
   }
 }
 
 // list reads a list from lines[i], nested by indentation, and returns the
 // index after it.
-function list(root, lines, i) {
+function list(root, lines, i, breaks) {
   const first = lines[i].match(RE.item);
   const indent = first[1].length;
   const ordered = /\d/.test(first[2]);
@@ -2276,7 +2283,7 @@ function list(root, lines, i) {
       break;
     }
     const m = line.match(RE.item);
-    if (m && m[1].length > indent && li) { i = list(li, lines, i); continue; }
+    if (m && m[1].length > indent && li) { i = list(li, lines, i, breaks); continue; }
     if (m && m[1].length < indent) break;
     if (m) {
       li = el("li");
@@ -2287,7 +2294,7 @@ function list(root, lines, i) {
     }
     if (!li || startsBlock(lines, i)) break;
     // A line that goes on the item before.
-    li.append(document.createTextNode(" "));
+    li.append(breaks ? el("br") : document.createTextNode(" "));
     inline(li, line.trim());
     i++;
   }
@@ -2386,7 +2393,7 @@ function renderMissing(id) {
   for (const k of ["p-order", "p-cost", "p-interventions", "p-moves", "p-note", "p-findings", "p-comments", "p-live", "p-runs", "p-docs", "p-change", "p-history"]) $(k).replaceChildren();
   $("p-cost-row").hidden = true;
   $("p-interventions-row").hidden = true;
-  $("p-text").textContent = "";
+  $("p-text").replaceChildren();
   $("p-tabs").replaceChildren();
   $("p-tabs").hidden = true;
   showPanel("overview");
@@ -2399,6 +2406,16 @@ function part(name, value, render) {
   if (cardKeys[name] === key) return;
   cardKeys[name] = key;
   render(value);
+}
+
+// cardText is a card's text as markdown with its line breaks kept. A text
+// over LONG characters, and one markdown cannot read, such as quotes nested
+// deeper than the engine's stack, is shown as written.
+function cardText(text) {
+  if (text.length <= LONG) {
+    try { return markdown(text, true); } catch { /* shown as written */ }
+  }
+  return el("div", "plain", text);
 }
 
 function renderCard(c) {
@@ -2487,7 +2504,7 @@ function renderCard(c) {
   if (c.run) renderActivity(c.activity);
   part("docs", [c.documents, c.history], () => renderDocuments(c.documents || [], c.history || []));
   part("change", c.change, () => $("p-change").replaceChildren(...(c.change ? [renderChange(c.change)] : [])));
-  part("text", c.text, () => { $("p-text").textContent = c.text; });
+  part("text", c.text, () => $("p-text").replaceChildren(cardText(c.text)));
   part("history", c.history, () => renderHistory(c.history));
   part("runs", c.runs, () => renderRuns(c.runs || []));
   tickClocks();
