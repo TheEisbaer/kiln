@@ -16,7 +16,7 @@
 "interventions":2,
 "fixes":2020,
 "work_item":104731,"since":"2026-11-24T16:30:00Z",
-"text":"Make the inspector hold a branch name, a copy's path, a diff line and a pull request's address that are each far longer than its pane is wide, without scrolling sideways\n\nA long name must wrap, never scroll the pane sideways.\n\n日本語: ブランチ名が長いときは折り返す。\nעברית: שם הענף ארוך מאוד.\nEmoji: 🌿🧪📦",
+"text":"A long name must wrap, never scroll the pane sideways.\n日本語: ブランチ名が長いときは折り返す。\nעברית: שם הענף ארוך מאוד.\nEmoji: 🌿🧪📦 and <b>not bold</b>: a card's text puts in no HTML.\n\n## What changes\n\n- The branch `kiln/make-the-inspector-hold-a-branch-name-a-copys-path-a-diff-line-and-a-pull-requests-address` wraps.\n- The address stays on [the Git host](https://github.com/an-organisation-with-a-long-name/an-extremely-long-repository-name-for-the-worst-case-of-the-board/pull/412).\n\n```text\nFAIL rule 18: worst-webkit-dark-800-card.png: div.file pre.an-extremely-long-class-name-that-would-scroll-sideways scrolls sideways\n```\n\n> The pane never scrolls sideways (rule 18).",
 "moves":[
 {"action":"done","note":"none"},
 {"action":"send-back","note":"required"},
